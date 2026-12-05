@@ -1,0 +1,11 @@
+{
+  "name": "cross-seed-startos",
+  "dependencies": {
+    "@start9labs/start-sdk": "5.0.0",
+    "prowlarr-startos": "github:Start9Labs/prowlarr-startos#next",
+    "qbittorrent-startos": "github:Start9Labs/qbittorrent-startos#next"
+  },
+  "overrides": {
+    "@start9labs/start-sdk": "$@start9labs/start-sdk"
+  }
+}
