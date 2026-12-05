@@ -109,7 +109,7 @@ export default {
     13: 'Indisponibles : ${names}',
     14: 'Liens dans : ${dirs}',
     15: "Correspondances exactes uniquement : aucun volume partagé n'est monté en écriture",
-    25: "Correspondances exactes uniquement : certains chemins qBittorrent ne sont pas sur un volume partagé accessible en écriture",
+    25: 'Correspondances exactes uniquement : certains chemins qBittorrent ne sont pas sur un volume partagé accessible en écriture',
     26: "Impossible de vérifier les emplacements d'enregistrement de qBittorrent",
     16: 'API',
     17: "L'API de webhooks et d'annonces de cross-seed, pour autobrr et les scripts du client torrent. Les requêtes nécessitent la clé API.",

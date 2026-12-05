@@ -62,7 +62,8 @@ export async function qbittorrentPathsAreMounted(
     signal: dependencyRequestSignal(signal),
   })
   if (!res.ok) throw new Error(`GET /api/v2/torrents/info: ${res.status}`)
-  const torrents: { save_path: string; content_path: string }[] = await res.json()
+  const torrents: { save_path: string; content_path: string }[] =
+    await res.json()
   const isMounted = (path: string) => {
     const normalizedPath = posix.normalize(path)
     return writableMounts.some(

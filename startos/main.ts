@@ -29,7 +29,10 @@ import {
   torznabUrl,
 } from './utils'
 
-const pollDependency = sdk.trigger.statusTrigger(5 * 60_000, { starting: 0 })
+const pollDependency = sdk.trigger.statusTrigger(5 * 60_000, {
+  starting: 0,
+  failure: 30_000,
+})
 
 export const main = sdk.setupMain(async ({ effects }) => {
   console.info(i18n('Starting cross-seed!'))
@@ -97,13 +100,12 @@ export const main = sdk.setupMain(async ({ effects }) => {
   const subcontainer = sdk.SubContainer.of(
     effects,
     { imageId: 'cross-seed' },
-    sdk.Mounts.of()
-      .mountVolume({
-        volumeId: 'main',
-        subpath: 'config',
-        mountpoint: '/config',
-        readonly: false,
-      }),
+    sdk.Mounts.of().mountVolume({
+      volumeId: 'main',
+      subpath: 'config',
+      mountpoint: '/config',
+      readonly: false,
+    }),
     'cross-seed-sub',
   )
 
@@ -172,7 +174,9 @@ export const main = sdk.setupMain(async ({ effects }) => {
     ? writableMounts.map((mountpoint) => `${mountpoint}/${linkSubfolder}`)
     : []
 
-  const prowlarrApiKey = await FileHelper.string(`${shimRootfs}${prowlarrKeyPath}`)
+  const prowlarrApiKey = await FileHelper.string(
+    `${shimRootfs}${prowlarrKeyPath}`,
+  )
     .read(
       (key) => key.trim(),
       (prev, next) => next === null || prev === next,
@@ -326,7 +330,9 @@ export const main = sdk.setupMain(async ({ effects }) => {
       ready: {
         display: i18n('Shared Volumes'),
         gracePeriod: 0,
-        trigger: writableMounts.length ? pollDependency : sdk.trigger.onceTrigger,
+        trigger: writableMounts.length
+          ? pollDependency
+          : sdk.trigger.onceTrigger,
         fn: async (signal) => {
           const observed = await getLinking(signal)
           if (!signal.aborted && observed !== null && observed !== linking)
