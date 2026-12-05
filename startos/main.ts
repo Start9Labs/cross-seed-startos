@@ -16,14 +16,20 @@ import { i18n } from './i18n'
 import { sdk } from './sdk'
 import {
   apiPort,
+  authShimAddress,
+  authShimPort,
   fetchProwlarrIndexers,
   linkSubfolder,
+  prowlarrKeyPath,
   prowlarrMountpoint,
+  qbittorrentKeyPath,
   qbittorrentMountpoint,
-  qbittorrentShimPort,
+  qbittorrentPathsAreMounted,
   runAs,
   torznabUrl,
 } from './utils'
+
+const pollDependency = sdk.trigger.statusTrigger(5 * 60_000, { starting: 0 })
 
 export const main = sdk.setupMain(async ({ effects }) => {
   console.info(i18n('Starting cross-seed!'))
@@ -55,11 +61,28 @@ export const main = sdk.setupMain(async ({ effects }) => {
       ssl: false,
     })
     .const()
-  // Both addresses are null while that package is uninstalled, when its volume can't be mounted.
-  if (!qbittorrentAddress || !prowlarrAddress) {
-    const message = !qbittorrentAddress
-      ? i18n('qBittorrent is not installed, so cross-seed is not running.')
-      : i18n('Prowlarr is not installed, so cross-seed is not running.')
+  // StartOS can run main with a dependency older than its version range.
+  const [qbittorrentPublic, prowlarrPublic] = await Promise.all(
+    (['qbittorrent', 'prowlarr'] as const).map((id) =>
+      sdk
+        .getServiceManifest(effects, id, (m) => m?.volumes.includes('public'))
+        .const(),
+    ),
+  )
+  const needsUpdate =
+    qbittorrentPublic === false
+      ? 'qBittorrent'
+      : prowlarrPublic === false
+        ? 'Prowlarr'
+        : null
+  if (!qbittorrentAddress || !prowlarrAddress || needsUpdate) {
+    const message = needsUpdate
+      ? i18n('Update ${dependency} to a version that shares its API key', {
+          dependency: needsUpdate,
+        })
+      : !qbittorrentAddress
+        ? i18n('qBittorrent is not installed, so cross-seed is not running.')
+        : i18n('Prowlarr is not installed, so cross-seed is not running.')
     return sdk.Daemons.of(effects).addHealthCheck('dependencies', {
       ready: {
         display: i18n('Dependencies'),
@@ -80,13 +103,6 @@ export const main = sdk.setupMain(async ({ effects }) => {
         subpath: 'config',
         mountpoint: '/config',
         readonly: false,
-      })
-      .mountDependency<typeof prowlarrManifest>({
-        dependencyId: 'prowlarr',
-        volumeId: 'public',
-        subpath: null,
-        mountpoint: prowlarrMountpoint,
-        readonly: true,
       }),
     'cross-seed-sub',
   )
@@ -103,43 +119,67 @@ export const main = sdk.setupMain(async ({ effects }) => {
         subpath: null,
         mountpoint: qbittorrentMountpoint,
         readonly: true,
+      })
+      .mountDependency<typeof prowlarrManifest>({
+        dependencyId: 'prowlarr',
+        volumeId: 'public',
+        subpath: null,
+        mountpoint: prowlarrMountpoint,
+        readonly: true,
       }),
-    'qbittorrent-auth-sub',
+    'dependency-auth-sub',
   )
+  const shimRootfs = await shimSubcontainer.rootfs
 
   // qBittorrent reports save paths under /mnt/volumes/<name>; mounting every
   // grant at the same path lets cross-seed open and link those files.
   const grants = await sdk.getSharedVolumes(effects).const()
-  const unavailable: typeof grants = []
+  const unavailable: string[] = []
+  const writableMounts: string[] = []
   for (const volume of grants) {
+    const mountpoint = sharedVolumePath(volume.name)
     const outcome = await subcontainer.tryMountSharedVolume({
       id: volume.id,
-      mountpoint: sharedVolumePath(volume.name),
+      mountpoint,
       readonly: volume.readonly,
     })
-    if (outcome.kind === 'unavailable') unavailable.push(volume)
+    if (outcome.kind === 'unavailable') unavailable.push(volume.name)
+    else if (!volume.readonly) writableMounts.push(mountpoint)
   }
-  const mounted = grants.filter((volume) => !unavailable.includes(volume))
-  const linkDirs = mounted
-    .filter((volume) => !volume.readonly)
-    .map((volume) => `${sharedVolumePath(volume.name)}/${linkSubfolder}`)
 
-  const prowlarrApiKey = await FileHelper.string(
-    `${await subcontainer.rootfs}${prowlarrMountpoint}/api-key`,
-  )
+  const qbittorrentKey = FileHelper.string(
+    `${shimRootfs}${qbittorrentKeyPath}`,
+  ).read((key) => key.trim())
+  const getLinking = async (signal?: AbortSignal) => {
+    if (!writableMounts.length) return false
+    try {
+      const key = await qbittorrentKey.once()
+      return key
+        ? await qbittorrentPathsAreMounted(
+            qbittorrentAddress,
+            key,
+            writableMounts,
+            signal,
+          )
+        : null
+    } catch {
+      return null
+    }
+  }
+  // cross-seed has no unlinked injection fallback with linkDirs configured.
+  const linking = (await getLinking()) === true
+  const linkDirs = linking
+    ? writableMounts.map((mountpoint) => `${mountpoint}/${linkSubfolder}`)
+    : []
+
+  const prowlarrApiKey = await FileHelper.string(`${shimRootfs}${prowlarrKeyPath}`)
     .read(
-      (key) => key,
+      (key) => key.trim(),
       (prev, next) => next === null || prev === next,
     )
     .const(effects)
 
-  const torznab = prowlarrApiKey
-    ? store.prowlarrIndexers.map(({ id }) =>
-        torznabUrl(prowlarrAddress, prowlarrApiKey, id),
-      )
-    : []
-
-  const linking = linkDirs.length > 0
+  const torznab = store.prowlarrIndexers.map(({ id }) => torznabUrl(id))
   const config = {
     apiKey: store.apiKey,
     // Null listens on every IPv4 and IPv6 address; cross-seed rejects '::'.
@@ -149,9 +189,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
     sonarr: [],
     radarr: [],
     notificationWebhookUrls: [],
-    torrentClients: [
-      `qbittorrent:http://startos:startos@127.0.0.1:${qbittorrentShimPort}`,
-    ],
+    torrentClients: [`qbittorrent:http://startos:startos@${authShimAddress}`],
     useClientTorrents: true,
     dataDirs: [],
     linkDirs,
@@ -189,21 +227,23 @@ export const main = sdk.setupMain(async ({ effects }) => {
       exec: { command: ['chown', '-R', runAs, '/config'], user: 'root' },
       requires: [],
     })
-    .addDaemon('qbittorrent-auth', {
+    .addDaemon('dependency-auth', {
       subcontainer: shimSubcontainer,
       exec: {
-        command: ['node', '/assets/qbittorrent-auth.mjs'],
+        command: ['node', '/assets/dependency-auth.mjs'],
         user: runAs,
         env: {
           QBT_URL: `http://${qbittorrentAddress}`,
-          QBT_API_KEY_FILE: `${qbittorrentMountpoint}/api-key`,
-          SHIM_PORT: String(qbittorrentShimPort),
+          QBT_API_KEY_FILE: qbittorrentKeyPath,
+          PROWLARR_URL: `http://${prowlarrAddress}`,
+          PROWLARR_API_KEY_FILE: prowlarrKeyPath,
+          SHIM_PORT: String(authShimPort),
         },
       },
       ready: {
         display: null,
         fn: () =>
-          sdk.healthCheck.checkPortListening(effects, qbittorrentShimPort, {
+          sdk.healthCheck.checkPortListening(effects, authShimPort, {
             successMessage: '',
             errorMessage: '',
           }),
@@ -232,18 +272,13 @@ export const main = sdk.setupMain(async ({ effects }) => {
             },
           ),
       },
-      requires: ['chown', 'qbittorrent-auth'],
+      requires: ['chown', 'dependency-auth'],
     })
     .addHealthCheck('prowlarr', {
       ready: {
         display: i18n('Prowlarr Indexers'),
         gracePeriod: 0,
-        trigger: async function* () {
-          while (true) {
-            yield
-            await new Promise((resolve) => setTimeout(resolve, 5 * 60_000))
-          }
-        },
+        trigger: pollDependency,
         fn: async (signal) => {
           if (!prowlarrApiKey)
             return {
@@ -287,34 +322,44 @@ export const main = sdk.setupMain(async ({ effects }) => {
       },
       requires: [],
     })
-    .addHealthCheck('shared-volumes', () =>
-      grants.length
-        ? {
-            ready: {
-              display: i18n('Shared Volumes'),
-              gracePeriod: 0,
-              trigger: sdk.trigger.onceTrigger,
-              fn: () =>
-                unavailable.length
-                  ? {
-                      result: 'failure' as const,
-                      message: i18n('Not available: ${names}', {
-                        names: unavailable.map((v) => v.name).join(', '),
-                      }),
-                    }
-                  : {
-                      result: 'success' as const,
-                      message: linkDirs.length
-                        ? i18n('Linking into: ${dirs}', {
-                            dirs: linkDirs.join(', '),
-                          })
-                        : i18n(
-                            'Read-only access only, so cross-seed adds exact matches only',
-                          ),
-                    },
-            },
-            requires: [],
+    .addHealthCheck('shared-volumes', {
+      ready: {
+        display: i18n('Shared Volumes'),
+        gracePeriod: 0,
+        trigger: writableMounts.length ? pollDependency : sdk.trigger.onceTrigger,
+        fn: async (signal) => {
+          const observed = await getLinking(signal)
+          if (!signal.aborted && observed !== null && observed !== linking)
+            await sdk.restart(effects)
+
+          if (unavailable.length)
+            return {
+              result: 'failure' as const,
+              message: i18n('Not available: ${names}', {
+                names: unavailable.join(', '),
+              }),
+            }
+          if (!grants.length)
+            return { result: 'disabled' as const, message: null }
+          if (observed === null)
+            return {
+              result: 'failure' as const,
+              message: i18n('Could not verify qBittorrent save locations'),
+            }
+          return {
+            result: 'success' as const,
+            message: linking
+              ? i18n('Linking into: ${dirs}', { dirs: linkDirs.join(', ') })
+              : writableMounts.length
+                ? i18n(
+                    'Exact matches only: some qBittorrent save paths lack writable shared storage',
+                  )
+                : i18n(
+                    'Exact matches only: no writable shared volumes are mounted',
+                  ),
           }
-        : null,
-    )
+        },
+      },
+      requires: [],
+    })
 })
