@@ -10,17 +10,17 @@
 ## What you get on StartOS
 
 - cross-seed runs as a background service. It has no web page of its own. Its activity is in the service logs.
-- It reads the torrents you seed in qBittorrent and searches every enabled torrent indexer in Prowlarr for the same releases. It adds each match it finds to qBittorrent, in the `cross-seed-link` category, already pointing at the files you have.
-- It checks your indexers' RSS feeds every 30 minutes and searches your whole library once a day. Torrents are searched again at most every three days, and torrents added in the last two weeks are skipped.
+- It reads the torrents you seed in qBittorrent and looks for the same releases on your enabled torrent indexers in Prowlarr. Linked matches go into the `cross-seed-link` category; exact matches added without links keep the original category and save location.
+- It checks your indexers' RSS feeds every 30 minutes and looks for matches once a day. Scheduled searches normally skip torrents already searched in the last three days or first seen by cross-seed more than two weeks ago.
 - The **API** interface accepts webhook and announce requests from tools such as autobrr.
 
 ## Getting set up
 
 1. Install and set up qBittorrent and Prowlarr first. cross-seed doesn't run without both.
 2. In Prowlarr, add the trackers you're a member of as indexers. cross-seed searches every enabled torrent indexer. It notices indexers you add or remove within five minutes and restarts to use them.
-3. Give cross-seed **read/write** access to the same shared volume that qBittorrent saves downloads to. cross-seed then mounts the volume at the same `/mnt/volumes/<volume name>` path as qBittorrent. It keeps its links in a `cross-seed` folder on that volume and finds matches even when the other tracker names the files differently.
+3. To enable linking, keep your qBittorrent library on shared volumes that support hardlinks. Give both services **read/write** access to each of those volumes. cross-seed puts links in a `cross-seed` folder on each volume and can match files that another tracker names differently.
 
-Without read/write access to a shared volume, cross-seed adds only exact matches. That includes downloads qBittorrent keeps on its own storage.
+If any of the library is on qBittorrent's private storage, a read-only grant, or an unmounted volume, cross-seed adds only exact matches across the library. The **Shared Volumes** check reports the active mode when you have grants. cross-seed checks qBittorrent's save locations at startup and every five minutes; a mode change restarts it.
 
 ## Using cross-seed
 

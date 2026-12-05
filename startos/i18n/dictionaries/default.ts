@@ -6,6 +6,7 @@ const dict = {
   Dependencies: 1,
   'qBittorrent is not installed, so cross-seed is not running.': 2,
   'Prowlarr is not installed, so cross-seed is not running.': 3,
+  'Update ${dependency} to a version that shares its API key': 27,
   'cross-seed': 4,
   'cross-seed is running': 5,
   'cross-seed is not responding. Check the logs for configuration errors.': 6,
@@ -17,7 +18,9 @@ const dict = {
   'Shared Volumes': 12,
   'Not available: ${names}': 13,
   'Linking into: ${dirs}': 14,
-  'Read-only access only, so cross-seed adds exact matches only': 15,
+  'Exact matches only: no writable shared volumes are mounted': 15,
+  'Exact matches only: some qBittorrent save paths lack writable shared storage': 25,
+  'Could not verify qBittorrent save locations': 26,
 
   // interfaces.ts
   API: 16,
