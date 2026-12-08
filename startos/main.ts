@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { posix } from 'node:path'
 import { FileHelper } from '@start9labs/start-sdk'
 import { manifest as prowlarrManifest } from 'prowlarr-startos/startos/manifest'
@@ -161,13 +162,15 @@ export const main = sdk.setupMain(async ({ effects }) => {
   }
 
   // Chosen folders become cross-seed's dataDirs; a folder on a revoked or offline volume is skipped.
+  const rootfs = await subcontainer.rootfs
   const searchRoots = store.searchFolders.length
     ? store.searchFolders.flatMap(({ volumeId, subfolder }) => {
         const grant = grants.find((v) => v.id === volumeId)
         const mountpoint = grant && sharedVolumePath(grant.name)
-        return mountpoint && mounted.includes(mountpoint)
-          ? [posix.join(mountpoint, subfolder ?? '')]
-          : []
+        if (!mountpoint || !mounted.includes(mountpoint)) return []
+        const root = posix.join(mountpoint, subfolder ?? '')
+        // cross-seed refuses to start with a dataDir that does not exist.
+        return existsSync(`${rootfs}${root}`) ? [root] : []
       })
     : null
   const missingFolders = store.searchFolders.length - (searchRoots?.length ?? 0)
@@ -180,7 +183,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
         fn: () => ({
           result: 'failure',
           message: i18n(
-            'None of the chosen folders is available, so cross-seed is not running. Give cross-seed access to their volumes again, or run Cross-seed Folders.',
+            'None of the chosen folders exists on an available volume, so cross-seed is not running. Create them, give cross-seed access to their volumes, or run Cross-seed Folders.',
           ),
         }),
       },
@@ -390,7 +393,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
                   ? {
                       result: 'failure' as const,
                       message: i18n(
-                        '${count} chosen folders are not available and are skipped; check their volumes or run Cross-seed Folders',
+                        '${count} chosen folders are missing or on an unavailable volume and are skipped; check them or run Cross-seed Folders',
                         { count: String(missingFolders) },
                       ),
                     }
