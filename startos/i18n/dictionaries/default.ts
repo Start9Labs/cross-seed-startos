@@ -37,7 +37,7 @@ const dict = {
 
   // actions/searchFolders.ts, search-folders check
   'Cross-seed Folders': 28,
-  'Limit cross-seed to the releases in chosen folders on shared volumes. Changing the folders restarts cross-seed.': 29,
+  'Limit scheduled searches, RSS and announce matching to chosen folders. Explicit webhook paths are not limited. Changing the folders restarts cross-seed.': 29,
   Folders: 30,
   "cross-seed scans these folders and searches for the releases in them instead of qBittorrent's torrents. Each item directly inside a folder should be one release. Leave the list empty to search every torrent in qBittorrent.": 31,
   'Shared Volume': 32,
@@ -46,10 +46,11 @@ const dict = {
   Subfolder: 35,
   'Folder on the shared volume, such as qbittorrent/movies. Leave empty for the whole volume.': 36,
   'cross-seed has no access to a chosen shared volume': 37,
-  '${count} chosen folders are missing or on an unavailable volume and are skipped; check them or run Cross-seed Folders': 38,
+  '${count} chosen folders cannot be read and are skipped; check them or run Cross-seed Folders': 38,
   'Searching only: ${folders}': 39,
   'Exact matches only: chosen folders need writable volumes and must not overlap link folders': 40,
-  'None of the chosen folders exists on an available volume, so cross-seed is not running. Create them, give cross-seed access to their volumes, or run Cross-seed Folders.': 41,
+  'None of the chosen folders can be read, so cross-seed is not running. Check the folders and their volumes, or run Cross-seed Folders.': 41,
+  'Could not check the chosen folders': 47,
   'Linking is off; exact matches only': 42,
   'Enable Linking': 43,
   'Disable Linking': 44,

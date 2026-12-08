@@ -1,4 +1,3 @@
-import { existsSync } from 'node:fs'
 import { posix } from 'node:path'
 import { FileHelper } from '@start9labs/start-sdk'
 import { manifest as prowlarrManifest } from 'prowlarr-startos/startos/manifest'
@@ -36,6 +35,21 @@ const pollDependency = sdk.trigger.statusTrigger(5 * 60_000, {
   starting: 0,
   failure: 30_000,
 })
+
+const probeFolders = `
+  import { constants } from 'node:fs'
+  import { access, opendir } from 'node:fs/promises'
+  const folders = await Promise.all(process.argv.slice(1).map(async (folder) => {
+    try {
+      await access(folder, constants.X_OK)
+      await (await opendir(folder)).close()
+      return folder
+    } catch {
+      return null
+    }
+  }))
+  console.log(JSON.stringify(folders.filter((folder) => folder !== null)))
+`
 
 export const main = sdk.setupMain(async ({ effects }) => {
   console.info(i18n('Starting cross-seed!'))
@@ -161,34 +175,91 @@ export const main = sdk.setupMain(async ({ effects }) => {
     if (!readonly) writableMounts.push(mountpoint)
   }
 
-  // Chosen folders become cross-seed's dataDirs; a folder on a revoked or offline volume is skipped.
-  const rootfs = await subcontainer.rootfs
+  const mountedFolders = store.searchFolders.flatMap(
+    ({ volumeId, subfolder }) => {
+      const grant = grants.find((v) => v.id === volumeId)
+      const mountpoint = grant && sharedVolumePath(grant.name)
+      return mountpoint && mounted.includes(mountpoint)
+        ? [posix.join(mountpoint, subfolder ?? '')]
+        : []
+    },
+  )
+  const readSearchRoots = async (
+    abort?: AbortSignal,
+  ): Promise<string[] | null> => {
+    if (!mountedFolders.length) return []
+    try {
+      const { exitCode, stdout } = await subcontainer.exec(
+        [
+          'node',
+          '--input-type=module',
+          '-e',
+          probeFolders,
+          '--',
+          ...mountedFolders,
+        ],
+        { user: runAs, cwd: '/', timeout: 10_000, abort },
+      )
+      return exitCode === 0 ? JSON.parse(stdout.toString()) : null
+    } catch {
+      return null
+    }
+  }
   const searchRoots = store.searchFolders.length
-    ? store.searchFolders.flatMap(({ volumeId, subfolder }) => {
-        const grant = grants.find((v) => v.id === volumeId)
-        const mountpoint = grant && sharedVolumePath(grant.name)
-        if (!mountpoint || !mounted.includes(mountpoint)) return []
-        const root = posix.join(mountpoint, subfolder ?? '')
-        // cross-seed refuses to start with a dataDir that does not exist.
-        return existsSync(`${rootfs}${root}`) ? [root] : []
-      })
+    ? ((await readSearchRoots()) ?? [])
     : null
-  const missingFolders = store.searchFolders.length - (searchRoots?.length ?? 0)
-  if (searchRoots && !searchRoots.length)
-    return sdk.Daemons.of(effects).addHealthCheck('search-folders', {
-      ready: {
-        display: i18n('Cross-seed Folders'),
-        gracePeriod: 0,
-        trigger: sdk.trigger.onceTrigger,
-        fn: () => ({
-          result: 'failure',
-          message: i18n(
-            'None of the chosen folders exists on an available volume, so cross-seed is not running. Create them, give cross-seed access to their volumes, or run Cross-seed Folders.',
-          ),
-        }),
-      },
-      requires: [],
-    })
+  const daemons = sdk.Daemons.of(effects).addHealthCheck('search-folders', () =>
+    searchRoots === null
+      ? null
+      : {
+          ready: {
+            display: i18n('Cross-seed Folders'),
+            gracePeriod: 0,
+            trigger: mountedFolders.length
+              ? pollDependency
+              : sdk.trigger.onceTrigger,
+            fn: async (signal) => {
+              const observed = await readSearchRoots(signal)
+              if (observed === null)
+                return {
+                  result: 'failure' as const,
+                  message: i18n('Could not check the chosen folders'),
+                }
+              if (
+                !signal.aborted &&
+                observed.join('\0') !== searchRoots.join('\0')
+              )
+                await sdk.restart(effects)
+
+              const missingFolders =
+                store.searchFolders.length - searchRoots.length
+              if (!searchRoots.length)
+                return {
+                  result: 'failure' as const,
+                  message: i18n(
+                    'None of the chosen folders can be read, so cross-seed is not running. Check the folders and their volumes, or run Cross-seed Folders.',
+                  ),
+                }
+              if (missingFolders)
+                return {
+                  result: 'failure' as const,
+                  message: i18n(
+                    '${count} chosen folders cannot be read and are skipped; check them or run Cross-seed Folders',
+                    { count: String(missingFolders) },
+                  ),
+                }
+              return {
+                result: 'success' as const,
+                message: i18n('Searching only: ${folders}', {
+                  folders: searchRoots.join(', '),
+                }),
+              }
+            },
+          },
+          requires: [],
+        },
+  )
+  if (searchRoots?.length === 0) return daemons
   const writableLinkDirs = writableMounts.map(
     (mountpoint) => `${mountpoint}/${linkSubfolder}`,
   )
@@ -244,7 +315,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
     radarr: [],
     notificationWebhookUrls: [],
     torrentClients: [`qbittorrent:http://startos:startos@${authShimAddress}`],
-    // Chosen folders replace qBittorrent's torrent list as the search source.
+    // dataDirs scopes automatic searching, not explicit webhook paths.
     useClientTorrents: searchRoots === null,
     dataDirs: searchRoots ?? [],
     linkDirs,
@@ -276,7 +347,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
     delay: 30,
   }
 
-  return sdk.Daemons.of(effects)
+  return daemons
     .addOneshot('chown', {
       subcontainer,
       exec: { command: ['chown', '-R', runAs, '/config'], user: 'root' },
@@ -381,33 +452,6 @@ export const main = sdk.setupMain(async ({ effects }) => {
       },
       requires: [],
     })
-    .addHealthCheck('search-folders', () =>
-      searchRoots
-        ? {
-            ready: {
-              display: i18n('Cross-seed Folders'),
-              gracePeriod: 0,
-              trigger: sdk.trigger.onceTrigger,
-              fn: () =>
-                missingFolders
-                  ? {
-                      result: 'failure' as const,
-                      message: i18n(
-                        '${count} chosen folders are missing or on an unavailable volume and are skipped; check them or run Cross-seed Folders',
-                        { count: String(missingFolders) },
-                      ),
-                    }
-                  : {
-                      result: 'success' as const,
-                      message: i18n('Searching only: ${folders}', {
-                        folders: searchRoots.join(', '),
-                      }),
-                    },
-            },
-            requires: [],
-          }
-        : null,
-    )
     .addHealthCheck('shared-volumes', {
       ready: {
         display: i18n('Shared Volumes'),

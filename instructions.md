@@ -33,4 +33,4 @@ To also add matches whose file names differ, run **Enable Linking** and give cro
 
 ### Searching right away
 
-To search a release as soon as it finishes downloading, use the **API** interface's `/api/webhook` endpoint as described in _Triggering searches_. With **Cross-seed Folders** chosen, send the release's `path`; cross-seed no longer indexes qBittorrent's torrents, so an `infoHash` finds nothing.
+To search a release as soon as it finishes downloading, use the **API** interface's `/api/webhook` endpoint as described in _Triggering searches_. With **Cross-seed Folders** chosen, send the release's `path`; cross-seed no longer indexes qBittorrent's torrents, so an `infoHash` finds nothing. An explicit webhook `path` can be outside the chosen folders.

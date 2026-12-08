@@ -60,7 +60,7 @@ export const searchFolders = sdk.Action.withInput(
   async () => ({
     name: i18n('Cross-seed Folders'),
     description: i18n(
-      'Limit cross-seed to the releases in chosen folders on shared volumes. Changing the folders restarts cross-seed.',
+      'Limit scheduled searches, RSS and announce matching to chosen folders. Explicit webhook paths are not limited. Changing the folders restarts cross-seed.',
     ),
     warning: null,
     allowedStatuses: 'any',
