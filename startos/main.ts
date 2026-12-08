@@ -208,56 +208,58 @@ export const main = sdk.setupMain(async ({ effects }) => {
   const searchRoots = store.searchFolders.length
     ? ((await readSearchRoots()) ?? [])
     : null
-  const daemons = sdk.Daemons.of(effects).addHealthCheck('search-folders', () =>
-    searchRoots === null
-      ? null
-      : {
-          ready: {
-            display: i18n('Cross-seed Folders'),
-            gracePeriod: 0,
-            trigger: mountedFolders.length
-              ? pollDependency
-              : sdk.trigger.onceTrigger,
-            fn: async (signal) => {
-              const observed = await readSearchRoots(signal)
-              if (observed === null)
-                return {
-                  result: 'failure' as const,
-                  message: i18n('Could not check the chosen folders'),
-                }
-              if (
-                !signal.aborted &&
-                observed.join('\0') !== searchRoots.join('\0')
-              )
-                await sdk.restart(effects)
+  const daemons = sdk.Daemons.of(effects).addHealthCheck(
+    'search-folders',
+    () =>
+      searchRoots === null
+        ? null
+        : {
+            ready: {
+              display: i18n('Cross-seed Folders'),
+              gracePeriod: 0,
+              trigger: mountedFolders.length
+                ? pollDependency
+                : sdk.trigger.onceTrigger,
+              fn: async (signal) => {
+                const observed = await readSearchRoots(signal)
+                if (observed === null)
+                  return {
+                    result: 'failure' as const,
+                    message: i18n('Could not check the chosen folders'),
+                  }
+                if (
+                  !signal.aborted &&
+                  observed.join('\0') !== searchRoots.join('\0')
+                )
+                  await sdk.restart(effects)
 
-              const missingFolders =
-                store.searchFolders.length - searchRoots.length
-              if (!searchRoots.length)
+                const missingFolders =
+                  store.searchFolders.length - searchRoots.length
+                if (!searchRoots.length)
+                  return {
+                    result: 'failure' as const,
+                    message: i18n(
+                      'None of the chosen folders can be read, so cross-seed is not running. Check the folders and their volumes, or run Cross-seed Folders.',
+                    ),
+                  }
+                if (missingFolders)
+                  return {
+                    result: 'failure' as const,
+                    message: i18n(
+                      '${count} chosen folders cannot be read and are skipped; check them or run Cross-seed Folders',
+                      { count: String(missingFolders) },
+                    ),
+                  }
                 return {
-                  result: 'failure' as const,
-                  message: i18n(
-                    'None of the chosen folders can be read, so cross-seed is not running. Check the folders and their volumes, or run Cross-seed Folders.',
-                  ),
+                  result: 'success' as const,
+                  message: i18n('Searching only: ${folders}', {
+                    folders: searchRoots.join(', '),
+                  }),
                 }
-              if (missingFolders)
-                return {
-                  result: 'failure' as const,
-                  message: i18n(
-                    '${count} chosen folders cannot be read and are skipped; check them or run Cross-seed Folders',
-                    { count: String(missingFolders) },
-                  ),
-                }
-              return {
-                result: 'success' as const,
-                message: i18n('Searching only: ${folders}', {
-                  folders: searchRoots.join(', '),
-                }),
-              }
+              },
             },
+            requires: [],
           },
-          requires: [],
-        },
   )
   if (searchRoots?.length === 0) return daemons
   const writableLinkDirs = writableMounts.map(
