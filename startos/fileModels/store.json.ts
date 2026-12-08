@@ -7,6 +7,15 @@ const shape = z.looseObject({
   prowlarrIndexers: z
     .array(z.looseObject({ id: z.number(), name: z.string() }))
     .catch([]),
+  // Empty searches every torrent in qBittorrent.
+  searchFolders: z
+    .array(
+      z.looseObject({
+        volumeId: z.string(),
+        subfolder: z.string().nullable().catch(null),
+      }),
+    )
+    .catch([]),
 })
 
 export const storeJson = FileHelper.json(

@@ -26,6 +26,7 @@ If any of the library is on qBittorrent's private storage, a read-only grant, or
 
 ### Actions
 
+- **Cross-seed Folders** limits cross-seed to torrents stored in folders you choose on shared volumes, such as `qbittorrent/movies`. cross-seed then ignores the rest of qBittorrent's library. Read-only access to a volume is enough to limit to its folders; cross-seed only needs read/write access where it should link. Leave the list empty to search everything.
 - **View API Key** shows the key the API interface requires. Give it to autobrr or a torrent client script, either as the `X-Api-Key` header or as `?apikey=` on the URL.
 - **Reset API Key** replaces the key. Anything using the old key stops working until you give it the new one.
 

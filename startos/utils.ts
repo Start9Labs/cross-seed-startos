@@ -1,4 +1,4 @@
-import { posix } from 'node:path'
+import { isWithin } from '../assets/paths.mjs'
 
 export const apiPort = 2468
 export const apiHostId = 'api'
@@ -64,15 +64,9 @@ export async function qbittorrentPathsAreMounted(
   if (!res.ok) throw new Error(`GET /api/v2/torrents/info: ${res.status}`)
   const torrents: { save_path: string; content_path: string }[] =
     await res.json()
-  const isMounted = (path: string) => {
-    const normalizedPath = posix.normalize(path)
-    return writableMounts.some(
-      (mount) =>
-        normalizedPath === mount || normalizedPath.startsWith(`${mount}/`),
-    )
-  }
   return torrents.every(
     ({ save_path, content_path }) =>
-      isMounted(save_path) && (!content_path || isMounted(content_path)),
+      isWithin(save_path, writableMounts) &&
+      (!content_path || isWithin(content_path, writableMounts)),
   )
 }

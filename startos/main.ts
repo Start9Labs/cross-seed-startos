@@ -1,4 +1,6 @@
+import { posix } from 'node:path'
 import { FileHelper } from '@start9labs/start-sdk'
+import { isWithin } from '../assets/paths.mjs'
 import { manifest as prowlarrManifest } from 'prowlarr-startos/startos/manifest'
 import {
   uiHostId as prowlarrHostId,
@@ -41,6 +43,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
     .read((s) => ({
       apiKey: s.apiKey,
       prowlarrIndexers: s.prowlarrIndexers,
+      searchFolders: s.searchFolders,
     }))
     .const(effects)
   if (!store?.apiKey) throw new Error('store.json has no API key')
@@ -101,7 +104,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
     effects,
     { imageId: 'cross-seed' },
     sdk.Mounts.of().mountVolume({
-      volumeId: 'main',
+      volume: sdk.volumes.main,
       subpath: 'config',
       mountpoint: '/config',
       readonly: false,
@@ -149,11 +152,27 @@ export const main = sdk.setupMain(async ({ effects }) => {
     else if (!volume.readonly) writableMounts.push(mountpoint)
   }
 
+  // A folder on a revoked volume resolves to nothing and searches nothing.
+  const searchRoots = store.searchFolders.length
+    ? store.searchFolders.flatMap(({ volumeId, subfolder }) => {
+        const grant = grants.find((v) => v.id === volumeId)
+        return grant
+          ? [posix.join(sharedVolumePath(grant.name), subfolder ?? '')]
+          : []
+      })
+    : null
+  const missingFolders = store.searchFolders.length - (searchRoots?.length ?? 0)
+
   const qbittorrentKey = FileHelper.string(
     `${shimRootfs}${qbittorrentKeyPath}`,
   ).read((key) => key.trim())
   const getLinking = async (signal?: AbortSignal) => {
     if (!writableMounts.length) return false
+    if (searchRoots)
+      return (
+        searchRoots.length > 0 &&
+        searchRoots.every((root) => isWithin(root, writableMounts))
+      )
     try {
       const key = await qbittorrentKey.once()
       return key
@@ -242,6 +261,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
           PROWLARR_URL: `http://${prowlarrAddress}`,
           PROWLARR_API_KEY_FILE: prowlarrKeyPath,
           SHIM_PORT: String(authShimPort),
+          ...(searchRoots && { SEARCH_FOLDERS: JSON.stringify(searchRoots) }),
         },
       },
       ready: {
@@ -308,9 +328,10 @@ export const main = sdk.setupMain(async ({ effects }) => {
           if (
             JSON.stringify(indexers) !== JSON.stringify(store.prowlarrIndexers)
           )
-            await storeJson.merge(effects, {
-              prowlarrIndexers: indexers,
-            })
+            // Replaces the list; a merge would keep removed indexers.
+            await storeJson.update(effects, (current) =>
+              current ? { ...current, prowlarrIndexers: indexers } : null,
+            )
           return indexers.length
             ? {
                 result: 'success' as const,
@@ -326,6 +347,33 @@ export const main = sdk.setupMain(async ({ effects }) => {
       },
       requires: [],
     })
+    .addHealthCheck('search-folders', () =>
+      searchRoots
+        ? {
+            ready: {
+              display: i18n('Cross-seed Folders'),
+              gracePeriod: 0,
+              trigger: sdk.trigger.onceTrigger,
+              fn: () =>
+                missingFolders
+                  ? {
+                      result: 'failure' as const,
+                      message: i18n(
+                        'cross-seed has no access to the volume of ${count} chosen folders; run Cross-seed Folders',
+                        { count: String(missingFolders) },
+                      ),
+                    }
+                  : {
+                      result: 'success' as const,
+                      message: i18n('Searching only torrents in: ${folders}', {
+                        folders: searchRoots.join(', '),
+                      }),
+                    },
+            },
+            requires: [],
+          }
+        : null,
+    )
     .addHealthCheck('shared-volumes', {
       ready: {
         display: i18n('Shared Volumes'),
@@ -356,13 +404,17 @@ export const main = sdk.setupMain(async ({ effects }) => {
             result: 'success' as const,
             message: linking
               ? i18n('Linking into: ${dirs}', { dirs: linkDirs.join(', ') })
-              : writableMounts.length
+              : searchRoots && writableMounts.length
                 ? i18n(
-                    'Exact matches only: some qBittorrent save paths lack writable shared storage',
+                    'Exact matches only: a chosen folder is not on a writable shared volume',
                   )
-                : i18n(
-                    'Exact matches only: no writable shared volumes are mounted',
-                  ),
+                : writableMounts.length
+                  ? i18n(
+                      'Exact matches only: some qBittorrent save paths lack writable shared storage',
+                    )
+                  : i18n(
+                      'Exact matches only: no writable shared volumes are mounted',
+                    ),
           }
         },
       },

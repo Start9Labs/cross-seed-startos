@@ -34,6 +34,21 @@ const dict = {
   'Reset API Key': 22,
   'Replace the API key with a new random one.': 23,
   'Anything still using the old key, such as autobrr, stops working until you give it the new one. cross-seed restarts.': 24,
+
+  // actions/searchFolders.ts, search-folders check
+  'Cross-seed Folders': 28,
+  'Limit cross-seed to torrents stored in chosen folders on shared volumes. Changing the folders restarts cross-seed.': 29,
+  Folders: 30,
+  'cross-seed searches only torrents whose files qBittorrent keeps inside one of these folders. Leave the list empty to search every torrent.': 31,
+  'Shared Volume': 32,
+  'A shared volume cross-seed has access to. Read-only access is enough; give cross-seed access under Shared Volumes in StartOS.': 33,
+  'cross-seed has no access to a shared volume yet. Give it access under Shared Volumes in StartOS, then run this action again.': 34,
+  Subfolder: 35,
+  'Folder on the shared volume, such as qbittorrent/movies. Leave empty for the whole volume.': 36,
+  'cross-seed has no access to a chosen shared volume': 37,
+  'cross-seed has no access to the volume of ${count} chosen folders; run Cross-seed Folders': 38,
+  'Searching only torrents in: ${folders}': 39,
+  'Exact matches only: a chosen folder is not on a writable shared volume': 40,
 } as const
 
 /**
