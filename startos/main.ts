@@ -1,6 +1,5 @@
 import { posix } from 'node:path'
 import { FileHelper } from '@start9labs/start-sdk'
-import { isWithin } from '../assets/paths.mjs'
 import { manifest as prowlarrManifest } from 'prowlarr-startos/startos/manifest'
 import {
   uiHostId as prowlarrHostId,
@@ -18,6 +17,7 @@ import { i18n } from './i18n'
 import { sdk } from './sdk'
 import {
   apiPort,
+  isWithin,
   authShimAddress,
   authShimPort,
   fetchProwlarrIndexers,
@@ -28,7 +28,6 @@ import {
   qbittorrentMountpoint,
   qbittorrentPathsAreMounted,
   runAs,
-  scopedDaemonApiPort,
   torznabUrl,
 } from './utils'
 
@@ -114,18 +113,12 @@ export const main = sdk.setupMain(async ({ effects }) => {
     'cross-seed-sub',
   )
 
-  const mountAssets = () =>
-    sdk.Mounts.of().mountAssets({
-      subpath: null,
-      mountpoint: '/assets',
-      type: 'directory',
-    })
-
   // Separate from cross-seed's, whose init would kill it.
   const shimSubcontainer = sdk.SubContainer.of(
     effects,
     { imageId: 'cross-seed' },
-    mountAssets()
+    sdk.Mounts.of()
+      .mountAssets({ subpath: null, mountpoint: '/assets', type: 'directory' })
       .mountDependency<typeof qbittorrentManifest>({
         dependencyId: 'qbittorrent',
         volumeId: 'public',
@@ -240,9 +233,9 @@ export const main = sdk.setupMain(async ({ effects }) => {
   const torznab = store.prowlarrIndexers.map(({ id }) => torznabUrl(id))
   const config = {
     apiKey: store.apiKey,
-    // Scoped webhooks must pass through the proxy. Null listens on both families.
-    host: searchRoots ? '127.0.0.1' : null,
-    port: searchRoots ? scopedDaemonApiPort : apiPort,
+    // Null listens on every IPv4 and IPv6 address; cross-seed rejects '::'.
+    host: null,
+    port: apiPort,
     torznab,
     sonarr: [],
     radarr: [],
@@ -309,36 +302,6 @@ export const main = sdk.setupMain(async ({ effects }) => {
       },
       requires: [],
     })
-    .addDaemon('scoped-api', () =>
-      searchRoots
-        ? {
-            subcontainer: sdk.SubContainer.of(
-              effects,
-              { imageId: 'cross-seed' },
-              mountAssets(),
-              'scoped-api-sub',
-            ),
-            exec: {
-              command: ['node', '/assets/scoped-api.mjs'],
-              user: runAs,
-              env: {
-                API_PORT: String(apiPort),
-                CROSS_SEED_URL: `http://127.0.0.1:${scopedDaemonApiPort}`,
-                SEARCH_FOLDERS: JSON.stringify(searchRoots),
-              },
-            },
-            ready: {
-              display: null,
-              fn: () =>
-                sdk.healthCheck.checkPortListening(effects, apiPort, {
-                  successMessage: '',
-                  errorMessage: '',
-                }),
-            },
-            requires: [],
-          }
-        : null,
-    )
     .addDaemon('primary', {
       subcontainer,
       exec: {
@@ -361,9 +324,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
             },
           ),
       },
-      requires: searchRoots
-        ? ['chown', 'dependency-auth', 'scoped-api']
-        : ['chown', 'dependency-auth'],
+      requires: ['chown', 'dependency-auth'],
     })
     .addHealthCheck('prowlarr', {
       ready: {

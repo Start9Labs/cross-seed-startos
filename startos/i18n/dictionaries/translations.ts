@@ -189,7 +189,7 @@ export default {
     37: "cross-seed n'a pas accès à un volume partagé choisi",
     38: '${count} dossiers choisis sont indisponibles et ignorés ; vérifiez leurs volumes ou lancez Dossiers de cross-seed',
     39: 'Recherche uniquement dans : ${folders}',
-    40: "Correspondances exactes uniquement : les dossiers choisis nécessitent des volumes accessibles en écriture et ne doivent pas se chevaucher avec les dossiers de liens",
+    40: 'Correspondances exactes uniquement : les dossiers choisis nécessitent des volumes accessibles en écriture et ne doivent pas se chevaucher avec les dossiers de liens',
     41: "Aucun des dossiers choisis n'est disponible, cross-seed ne fonctionne donc pas. Redonnez à cross-seed l'accès à leurs volumes ou lancez Dossiers de cross-seed.",
     42: 'Les liens sont désactivés ; correspondances exactes uniquement',
     43: 'Activer les liens',

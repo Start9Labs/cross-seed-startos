@@ -28,13 +28,12 @@
 
 ## Image and Container Runtime
 
-The package runs upstream's unmodified image, pinned by tag and manifest-list digest, for x86_64 and aarch64. The primary daemon, the dependency auth shim, and the optional scoped API proxy use the image. They run in separate subcontainers as uid/gid `1000:1000` (the image's `node` user), except the `chown` oneshot:
+The package runs upstream's unmodified image, pinned by tag and manifest-list digest, for x86_64 and aarch64. The primary daemon and the dependency auth shim use the image. They run in separate subcontainers, `cross-seed-sub` and `dependency-auth-sub`, as uid/gid `1000:1000` (the image's `node` user), except the `chown` oneshot:
 
 | Process            | Command                               | Purpose                                                                                   |
 | ------------------ | ------------------------------------- | ----------------------------------------------------------------------------------------- |
 | `chown` (oneshot)  | `chown -R 1000:1000 /config`, as root | Gives the daemon ownership of its data directory before it starts                         |
 | `dependency-auth` | `node /assets/dependency-auth.mjs`   | The dependency auth shim on `127.0.0.1:8079`                                              |
-| `scoped-api`       | `node /assets/scoped-api.mjs`         | Proxies the API only when Cross-seed Folders is configured; mounts no dependency credentials |
 | `primary`          | the image entrypoint with `daemon`    | `catatonit -- cross-seed daemon`, run as the container's init |
 
 **Dependency auth shim.** The shim listens only on the package's loopback. It reads dependency keys from their read-only mounts on each request.
@@ -85,7 +84,7 @@ One volume of its own, every shared volume granted to cross-seed, and each depen
 | `linkDirs` | one per writable mount while linking is enabled and possible; `linkType: hardlink` |
 | `matchMode`                                   | `flexible` with a link folder, else `strict`                                |
 | `seasonFromEpisodes`                          | `1` with a link folder, else `null`                                         |
-| `host`, `port` | unset (every IPv4 and IPv6 address), `2468`; with folders chosen, the daemon listens on `127.0.0.1:2469` behind the scoped API proxy on `2468` |
+| `host`, `port` | unset (every IPv4 and IPv6 address), `2468` |
 | `apiKey`                                      | `store.json` `apiKey`                                                       |
 | `sonarr`, `radarr`, `notificationWebhookUrls` | empty                                                                       |
 
@@ -106,7 +105,7 @@ Both bridge addresses are resolved with `getBridgeAddress` from the host IDs and
 
 The auth shim's port 8079 listens on loopback and has no interface. It requests Torznab feeds and downloads through Prowlarr's bridge address. cross-seed follows tracker redirects that Prowlarr returns.
 
-With Cross-seed Folders configured, the API proxy authenticates webhook searches through cross-seed’s `/api/status` and accepts only an absolute `path` within an available chosen folder. `infoHash` search requests apply to the qBittorrent library and need folder selection cleared. Announce requests and scheduled jobs still use the selected `dataDirs`.
+Cross-seed Folders scopes cross-seed's own searching: scheduled searches, RSS and announce matching. A webhook request that names a `path` is an explicit, API-key-authenticated request and searches that path wherever it is; with folders chosen, an `infoHash` webhook finds nothing, since qBittorrent's torrents are not indexed.
 
 ## Installation and First-Run Flow
 
@@ -174,7 +173,7 @@ None. Nothing holds cross-seed on a prompt.
 package_id: cross-seed
 image: crossseed/cross-seed (upstream, unmodified)
 architectures: [x86_64, aarch64]
-subcontainers: [cross-seed-sub, dependency-auth-sub, scoped-api-sub (when folders are chosen)]
+subcontainers: [cross-seed-sub, dependency-auth-sub]
 volumes:
   main: /config (subpath config); store.json at root
   shared: /mnt/volumes/<name>
@@ -182,7 +181,7 @@ volumes:
   prowlarr.public: /mnt/prowlarr (read-only)
 file_models: [store.json, config/config.js]
 startos_managed_env_vars:
-  [CROSS_SEED_CONFIG, QBT_URL, QBT_API_KEY_FILE, PROWLARR_URL, PROWLARR_API_KEY_FILE, SHIM_PORT, API_PORT, CROSS_SEED_URL, SEARCH_FOLDERS]
+  [CROSS_SEED_CONFIG, QBT_URL, QBT_API_KEY_FILE, PROWLARR_URL, PROWLARR_API_KEY_FILE, SHIM_PORT]
 dependencies: [qbittorrent, prowlarr]
 interfaces:
   api: { type: api, port: 2468 }
