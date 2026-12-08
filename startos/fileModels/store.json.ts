@@ -7,6 +7,7 @@ const shape = z.looseObject({
   prowlarrIndexers: z
     .array(z.looseObject({ id: z.number(), name: z.string() }))
     .catch([]),
+  linking: z.boolean().catch(false),
   // Empty searches every torrent in qBittorrent.
   searchFolders: z
     .array(

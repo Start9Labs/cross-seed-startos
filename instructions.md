@@ -18,15 +18,16 @@
 
 1. Install and set up qBittorrent and Prowlarr first. cross-seed doesn't run without both.
 2. In Prowlarr, add the trackers you're a member of as indexers. cross-seed searches every enabled torrent indexer. It notices indexers you add or remove within five minutes and restarts to use them.
-3. To enable linking, keep your qBittorrent library on shared volumes that support hardlinks. Give both services **read/write** access to each of those volumes. cross-seed puts links in a `cross-seed` folder on each volume and can match files that another tracker names differently.
+3. Give cross-seed access to the shared volumes qBittorrent saves to. Read-only access is enough: by default cross-seed only reads your files and adds exact matches.
 
-If any of the library is on qBittorrent's private storage, a read-only grant, or an unmounted volume, cross-seed adds only exact matches across the library. The **Shared Volumes** check reports the active mode when you have grants. cross-seed checks qBittorrent's save locations at startup and every five minutes; a mode change restarts it.
+To also add matches whose file names differ, run **Enable Linking** and give cross-seed **read/write** access to those volumes. cross-seed then puts hardlinks in a `cross-seed` folder on each one. Linking needs everything cross-seed searches on such volumes; otherwise it stays with exact matches, and the **Shared Volumes** check says why.
 
 ## Using cross-seed
 
 ### Actions
 
-- **Cross-seed Folders** limits cross-seed to torrents stored in folders you choose on shared volumes, such as `qbittorrent/movies`. cross-seed then ignores the rest of qBittorrent's library. Read-only access to a volume is enough to limit to its folders; cross-seed only needs read/write access where it should link. Leave the list empty to search everything.
+- **Cross-seed Folders** limits cross-seed to folders you choose on shared volumes, such as `qbittorrent/movies`. cross-seed then scans those folders and searches for the releases in them instead of every torrent in qBittorrent. Keep one release per item in each folder. Leave the list empty to search all of qBittorrent's torrents.
+- **Enable Linking / Disable Linking** lets cross-seed create hardlinks so it can add matches whose file names differ. It is off by default.
 - **View API Key** shows the key the API interface requires. Give it to autobrr or a torrent client script, either as the `X-Api-Key` header or as `?apikey=` on the URL.
 - **Reset API Key** replaces the key. Anything using the old key stops working until you give it the new one.
 

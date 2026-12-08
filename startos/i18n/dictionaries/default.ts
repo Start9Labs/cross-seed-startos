@@ -37,18 +37,24 @@ const dict = {
 
   // actions/searchFolders.ts, search-folders check
   'Cross-seed Folders': 28,
-  'Limit cross-seed to torrents stored in chosen folders on shared volumes. Changing the folders restarts cross-seed.': 29,
+  'Limit cross-seed to the releases in chosen folders on shared volumes. Changing the folders restarts cross-seed.': 29,
   Folders: 30,
-  'cross-seed searches only torrents whose files qBittorrent keeps inside one of these folders. Leave the list empty to search every torrent.': 31,
+  "cross-seed scans these folders and searches for the releases in them instead of qBittorrent's torrents. Each item directly inside a folder should be one release. Leave the list empty to search every torrent in qBittorrent.": 31,
   'Shared Volume': 32,
   'A shared volume cross-seed has access to. Read-only access is enough; give cross-seed access under Shared Volumes in StartOS.': 33,
   'cross-seed has no access to a shared volume yet. Give it access under Shared Volumes in StartOS, then run this action again.': 34,
   Subfolder: 35,
   'Folder on the shared volume, such as qbittorrent/movies. Leave empty for the whole volume.': 36,
   'cross-seed has no access to a chosen shared volume': 37,
-  'cross-seed has no access to the volume of ${count} chosen folders; run Cross-seed Folders': 38,
-  'Searching only torrents in: ${folders}': 39,
-  'Exact matches only: a chosen folder is not on a writable shared volume': 40,
+  '${count} chosen folders are not available and are skipped; check their volumes or run Cross-seed Folders': 38,
+  'Searching only: ${folders}': 39,
+  'Exact matches only: linking needs every chosen folder to be a subfolder on a writable shared volume': 40,
+  'None of the chosen folders is available, so cross-seed is not running. Give cross-seed access to their volumes again, or run Cross-seed Folders.': 41,
+  'Linking is off; exact matches only': 42,
+  'Enable Linking': 43,
+  'Disable Linking': 44,
+  'Let cross-seed hardlink matched files into a cross-seed folder on each shared volume it has read/write access to, so it can add matches whose file names differ. Without linking, cross-seed only reads your files and adds exact matches. Changing it restarts cross-seed.': 45,
+  'cross-seed will create folders and hardlinks on every shared volume it has read/write access to.': 46,
 } as const
 
 /**

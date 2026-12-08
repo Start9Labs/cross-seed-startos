@@ -14,7 +14,7 @@ const inputSpec = InputSpec.of({
       {
         name: i18n('Folders'),
         description: i18n(
-          'cross-seed searches only torrents whose files qBittorrent keeps inside one of these folders. Leave the list empty to search every torrent.',
+          "cross-seed scans these folders and searches for the releases in them instead of qBittorrent's torrents. Each item directly inside a folder should be one release. Leave the list empty to search every torrent in qBittorrent.",
         ),
       },
       {
@@ -60,7 +60,7 @@ export const searchFolders = sdk.Action.withInput(
   async () => ({
     name: i18n('Cross-seed Folders'),
     description: i18n(
-      'Limit cross-seed to torrents stored in chosen folders on shared volumes. Changing the folders restarts cross-seed.',
+      'Limit cross-seed to the releases in chosen folders on shared volumes. Changing the folders restarts cross-seed.',
     ),
     warning: null,
     allowedStatuses: 'any',

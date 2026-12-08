@@ -2,17 +2,12 @@ import { readFileSync } from 'node:fs'
 import http from 'node:http'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
-import { isWithin } from './paths.mjs'
 
 const qbittorrent = new URL(process.env.QBT_URL)
 const prowlarr = new URL(process.env.PROWLARR_URL)
 const port = Number(process.env.SHIM_PORT)
 const loopback = '127.0.0.1'
 const shimOrigin = `http://${loopback}:${port}`
-// Unset searches every torrent; an empty list searches none.
-const searchFolders = process.env.SEARCH_FOLDERS
-  ? JSON.parse(process.env.SEARCH_FOLDERS)
-  : null
 
 function readKey(res, keyPath) {
   try {
@@ -49,10 +44,6 @@ function handleQbittorrent(req, res, url) {
   delete headers.cookie
   delete headers.host
   const target = new URL(url.pathname + url.search, qbittorrent)
-  if (searchFolders && url.pathname === '/api/v2/torrents/info') {
-    void listTorrents(req, res, target, headers)
-    return
-  }
   const forward = http.request(
     target,
     { method: req.method, headers },
@@ -66,38 +57,6 @@ function handleQbittorrent(req, res, url) {
     if (!res.writableFinished) forward.destroy()
   })
   req.pipe(forward)
-}
-
-// cross-seed 6.13.9 sends includeFiles=true only when listing search candidates.
-// Its hash lookups and duplicate checks omit it and must see every torrent.
-async function listTorrents(req, res, target, headers) {
-  const chunks = []
-  for await (const chunk of req) chunks.push(chunk)
-  const body = Buffer.concat(chunks)
-  delete headers['content-length']
-  try {
-    const reply = await fetch(target, {
-      method: req.method,
-      headers,
-      body,
-      redirect: 'error',
-    })
-    const text = await reply.text()
-    const contentType = reply.headers.get('content-type')
-    if (contentType) res.setHeader('Content-Type', contentType)
-    const candidates =
-      new URLSearchParams(body.toString()).get('includeFiles') === 'true'
-    if (!reply.ok || !candidates) {
-      res.writeHead(reply.status).end(text)
-      return
-    }
-    const torrents = JSON.parse(text).filter(({ save_path, content_path }) =>
-      isWithin(content_path || save_path, searchFolders),
-    )
-    res.writeHead(reply.status).end(JSON.stringify(torrents))
-  } catch {
-    upstreamFailed(res)
-  }
 }
 
 async function handleProwlarr(req, res, url, id, route) {
