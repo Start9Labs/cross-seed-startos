@@ -1,5 +1,6 @@
 import { posix } from 'node:path'
 import { FileHelper } from '@start9labs/start-sdk'
+import { isWithin } from '../assets/paths.mjs'
 import { manifest as prowlarrManifest } from 'prowlarr-startos/startos/manifest'
 import {
   uiHostId as prowlarrHostId,
@@ -17,7 +18,6 @@ import { i18n } from './i18n'
 import { sdk } from './sdk'
 import {
   apiPort,
-  isWithin,
   authShimAddress,
   authShimPort,
   fetchProwlarrIndexers,
@@ -28,6 +28,7 @@ import {
   qbittorrentMountpoint,
   qbittorrentPathsAreMounted,
   runAs,
+  scopedDaemonApiPort,
   torznabUrl,
 } from './utils'
 
@@ -113,12 +114,18 @@ export const main = sdk.setupMain(async ({ effects }) => {
     'cross-seed-sub',
   )
 
+  const mountAssets = () =>
+    sdk.Mounts.of().mountAssets({
+      subpath: null,
+      mountpoint: '/assets',
+      type: 'directory',
+    })
+
   // Separate from cross-seed's, whose init would kill it.
   const shimSubcontainer = sdk.SubContainer.of(
     effects,
     { imageId: 'cross-seed' },
-    sdk.Mounts.of()
-      .mountAssets({ subpath: null, mountpoint: '/assets', type: 'directory' })
+    mountAssets()
       .mountDependency<typeof qbittorrentManifest>({
         dependencyId: 'qbittorrent',
         volumeId: 'public',
@@ -145,17 +152,19 @@ export const main = sdk.setupMain(async ({ effects }) => {
   const writableMounts: string[] = []
   for (const volume of grants) {
     const mountpoint = sharedVolumePath(volume.name)
+    // A writable grant does not opt cross-seed into writes.
+    const readonly = volume.readonly || !store.linking
     const outcome = await subcontainer.tryMountSharedVolume({
       id: volume.id,
       mountpoint,
-      readonly: volume.readonly,
+      readonly,
     })
     if (outcome.kind === 'unavailable') {
       unavailable.push(volume.name)
       continue
     }
     mounted.push(mountpoint)
-    if (!volume.readonly) writableMounts.push(mountpoint)
+    if (!readonly) writableMounts.push(mountpoint)
   }
 
   // Chosen folders become cross-seed's dataDirs; a folder on a revoked or offline volume is skipped.
@@ -196,8 +205,10 @@ export const main = sdk.setupMain(async ({ effects }) => {
     if (!store.linking || !writableMounts.length) return false
     if (searchRoots)
       return (
-        searchRoots.every((root) => isWithin(root, writableMounts)) &&
-        !writableLinkDirs.some((dir) => isWithin(dir, searchRoots))
+        searchRoots.every(
+          (root) =>
+            isWithin(root, writableMounts) && !isWithin(root, writableLinkDirs),
+        ) && !writableLinkDirs.some((dir) => isWithin(dir, searchRoots))
       )
     try {
       const key = await qbittorrentKey.once()
@@ -229,9 +240,9 @@ export const main = sdk.setupMain(async ({ effects }) => {
   const torznab = store.prowlarrIndexers.map(({ id }) => torznabUrl(id))
   const config = {
     apiKey: store.apiKey,
-    // Null listens on every IPv4 and IPv6 address; cross-seed rejects '::'.
-    host: null,
-    port: apiPort,
+    // Scoped webhooks must pass through the proxy. Null listens on both families.
+    host: searchRoots ? '127.0.0.1' : null,
+    port: searchRoots ? scopedDaemonApiPort : apiPort,
     torznab,
     sonarr: [],
     radarr: [],
@@ -298,6 +309,36 @@ export const main = sdk.setupMain(async ({ effects }) => {
       },
       requires: [],
     })
+    .addDaemon('scoped-api', () =>
+      searchRoots
+        ? {
+            subcontainer: sdk.SubContainer.of(
+              effects,
+              { imageId: 'cross-seed' },
+              mountAssets(),
+              'scoped-api-sub',
+            ),
+            exec: {
+              command: ['node', '/assets/scoped-api.mjs'],
+              user: runAs,
+              env: {
+                API_PORT: String(apiPort),
+                CROSS_SEED_URL: `http://127.0.0.1:${scopedDaemonApiPort}`,
+                SEARCH_FOLDERS: JSON.stringify(searchRoots),
+              },
+            },
+            ready: {
+              display: null,
+              fn: () =>
+                sdk.healthCheck.checkPortListening(effects, apiPort, {
+                  successMessage: '',
+                  errorMessage: '',
+                }),
+            },
+            requires: [],
+          }
+        : null,
+    )
     .addDaemon('primary', {
       subcontainer,
       exec: {
@@ -320,7 +361,9 @@ export const main = sdk.setupMain(async ({ effects }) => {
             },
           ),
       },
-      requires: ['chown', 'dependency-auth'],
+      requires: searchRoots
+        ? ['chown', 'dependency-auth', 'scoped-api']
+        : ['chown', 'dependency-auth'],
     })
     .addHealthCheck('prowlarr', {
       ready: {
@@ -436,7 +479,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
                 ? i18n('Linking is off; exact matches only')
                 : searchRoots && writableMounts.length
                   ? i18n(
-                      'Exact matches only: linking needs every chosen folder to be a subfolder on a writable shared volume',
+                      'Exact matches only: chosen folders need writable volumes and must not overlap link folders',
                     )
                   : writableMounts.length
                     ? i18n(

@@ -48,13 +48,13 @@ const dict = {
   'cross-seed has no access to a chosen shared volume': 37,
   '${count} chosen folders are not available and are skipped; check their volumes or run Cross-seed Folders': 38,
   'Searching only: ${folders}': 39,
-  'Exact matches only: linking needs every chosen folder to be a subfolder on a writable shared volume': 40,
+  'Exact matches only: chosen folders need writable volumes and must not overlap link folders': 40,
   'None of the chosen folders is available, so cross-seed is not running. Give cross-seed access to their volumes again, or run Cross-seed Folders.': 41,
   'Linking is off; exact matches only': 42,
   'Enable Linking': 43,
   'Disable Linking': 44,
   'Let cross-seed hardlink matched files into a cross-seed folder on each shared volume it has read/write access to, so it can add matches whose file names differ. Without linking, cross-seed only reads your files and adds exact matches. Changing it restarts cross-seed.': 45,
-  'cross-seed will create folders and hardlinks on every shared volume it has read/write access to.': 46,
+  'cross-seed can write hardlinks on writable shared volumes, including at the save paths of existing matches.': 46,
 } as const
 
 /**

@@ -14,7 +14,7 @@ export const linking = sdk.Action.withoutInput(
       warning: enabled
         ? null
         : i18n(
-            'cross-seed will create folders and hardlinks on every shared volume it has read/write access to.',
+            'cross-seed can write hardlinks on writable shared volumes, including at the save paths of existing matches.',
           ),
       allowedStatuses: 'any',
       group: null,

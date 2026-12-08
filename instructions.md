@@ -20,7 +20,7 @@
 2. In Prowlarr, add the trackers you're a member of as indexers. cross-seed searches every enabled torrent indexer. It notices indexers you add or remove within five minutes and restarts to use them.
 3. Give cross-seed access to the shared volumes qBittorrent saves to. Read-only access is enough: by default cross-seed only reads your files and adds exact matches.
 
-To also add matches whose file names differ, run **Enable Linking** and give cross-seed **read/write** access to those volumes. cross-seed then puts hardlinks in a `cross-seed` folder on each one. Linking needs everything cross-seed searches on such volumes; otherwise it stays with exact matches, and the **Shared Volumes** check says why.
+To also add matches whose file names differ, run **Enable Linking** and give cross-seed **read/write** access to those volumes. New linked matches go into a `cross-seed` folder on each volume. An existing match can receive links at its current save path. Linking stays off if any search source is not on a writable grant or if a chosen folder overlaps a link folder. The **Shared Volumes** check says why.
 
 ## Using cross-seed
 
@@ -33,4 +33,4 @@ To also add matches whose file names differ, run **Enable Linking** and give cro
 
 ### Searching right away
 
-To search a release as soon as it finishes downloading, have your client or autobrr call the API interface's `/api/webhook` endpoint, as described in _Triggering searches_. The **API** interface on this service gives the address to use.
+To search a release as soon as it finishes downloading, use the **API** interface's `/api/webhook` endpoint as described in _Triggering searches_. With **Cross-seed Folders** chosen, send an absolute `path` inside an available chosen folder instead of an `infoHash`.

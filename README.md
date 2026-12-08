@@ -28,13 +28,14 @@
 
 ## Image and Container Runtime
 
-The package runs upstream's unmodified image, pinned by tag and manifest-list digest, for x86_64 and aarch64. Two subcontainers, `cross-seed-sub` and `dependency-auth-sub`, use the image; every process runs as uid/gid `1000:1000` (the image's `node` user) except the `chown` oneshot:
+The package runs upstream's unmodified image, pinned by tag and manifest-list digest, for x86_64 and aarch64. The primary daemon, the dependency auth shim, and the optional scoped API proxy use the image. They run in separate subcontainers as uid/gid `1000:1000` (the image's `node` user), except the `chown` oneshot:
 
 | Process            | Command                               | Purpose                                                                                   |
 | ------------------ | ------------------------------------- | ----------------------------------------------------------------------------------------- |
 | `chown` (oneshot)  | `chown -R 1000:1000 /config`, as root | Gives the daemon ownership of its data directory before it starts                         |
 | `dependency-auth` | `node /assets/dependency-auth.mjs`   | The dependency auth shim on `127.0.0.1:8079`                                              |
-| `primary`          | the image entrypoint with `daemon`    | `catatonit -- cross-seed daemon`, run as the container's init; starts after the other two |
+| `scoped-api`       | `node /assets/scoped-api.mjs`         | Proxies the API only when Cross-seed Folders is configured; mounts no dependency credentials |
+| `primary`          | the image entrypoint with `daemon`    | `catatonit -- cross-seed daemon`, run as the container's init |
 
 **Dependency auth shim.** The shim listens only on the package's loopback. It reads dependency keys from their read-only mounts on each request.
 
@@ -57,7 +58,7 @@ One volume of its own, every shared volume granted to cross-seed, and each depen
 
 **Search source.** With no Cross-seed Folders chosen, cross-seed searches qBittorrent's torrents (`useClientTorrents: true`). With folders chosen, it searches the releases it finds in those folders instead (`dataDirs`, `useClientTorrents: false`): cross-seed's own data-based matching, which reads files by name and size up to `maxDataDepth` 2 and expects one release per item. A folder on a revoked or offline volume is skipped; when none is left, cross-seed does not start and only the Cross-seed Folders check runs.
 
-**Link folders.** Linking is off until Enable Linking turns it on, so by default cross-seed never writes to a shared volume and injects only exact matches at the original save paths (`matchMode: strict`). With linking on, cross-seed needs linkable sources for every search candidate before it can link any match: every qBittorrent save path, or with folders chosen every chosen folder, on a mounted read/write grant, and with folders chosen no link folder inside a chosen folder. When that holds, each writable mount contributes a `/mnt/volumes/<name>/cross-seed` link folder. cross-seed hardlinks matched files into `<linkDir>/<tracker>/` and injects using that save path. Those mounts must support hardlinks. Otherwise links stay off for the whole library. Without folders, the package re-checks the library at startup and every five minutes (every 30 seconds while the check fails) and restarts when the mode changes.
+**Link folders.** Until Enable Linking turns linking on, cross-seed mounts shared volumes read-only even when it has a writable grant. It injects only exact matches at the original save paths (`matchMode: strict`). With linking on, cross-seed needs linkable sources for every search candidate: every qBittorrent save path, or every chosen folder, must be on a mounted read/write grant. Chosen folders and link folders must not overlap in either direction. When that holds, each writable mount contributes a `/mnt/volumes/<name>/cross-seed` link folder. cross-seed hardlinks matched files into `<linkDir>/<tracker>/` and injects using that save path. Those mounts must support hardlinks. Otherwise links stay off for the whole library. Without folders, the package re-checks the library at startup and every five minutes (every 30 seconds while the check fails) and restarts when the mode changes.
 
 ## File Models
 
@@ -84,7 +85,7 @@ One volume of its own, every shared volume granted to cross-seed, and each depen
 | `linkDirs` | one per writable mount while linking is enabled and possible; `linkType: hardlink` |
 | `matchMode`                                   | `flexible` with a link folder, else `strict`                                |
 | `seasonFromEpisodes`                          | `1` with a link folder, else `null`                                         |
-| `host`, `port` | unset (every IPv4 and IPv6 address), `2468` |
+| `host`, `port` | unset (every IPv4 and IPv6 address), `2468`; with folders chosen, the daemon listens on `127.0.0.1:2469` behind the scoped API proxy on `2468` |
 | `apiKey`                                      | `store.json` `apiKey`                                                       |
 | `sonarr`, `radarr`, `notificationWebhookUrls` | empty                                                                       |
 
@@ -105,6 +106,8 @@ Both bridge addresses are resolved with `getBridgeAddress` from the host IDs and
 
 The auth shim's port 8079 listens on loopback and has no interface. It requests Torznab feeds and downloads through Prowlarr's bridge address. cross-seed follows tracker redirects that Prowlarr returns.
 
+With Cross-seed Folders configured, the API proxy authenticates webhook searches through cross-seed’s `/api/status` and accepts only an absolute `path` within an available chosen folder. `infoHash` search requests apply to the qBittorrent library and need folder selection cleared. Announce requests and scheduled jobs still use the selected `dataDirs`.
+
 ## Installation and First-Run Flow
 
 Install generates the API key. cross-seed then starts with no indexers. The Prowlarr Indexers check runs immediately, stores Prowlarr's enabled torrent indexers, and restarts cross-seed with them. On every start cross-seed validates its configuration, logs in to qBittorrent through the shim, and creates its `cross-seed` tag in qBittorrent.
@@ -121,7 +124,7 @@ Install generates the API key. cross-seed then starts with no indexers. The Prow
 ### Enable Linking / Disable Linking
 
 - **When:** to let cross-seed add matches whose file names differ from yours, which needs hardlinks.
-- **Changes:** `store.json` `linking`, which restarts cross-seed. While enabled and possible (see Link folders), cross-seed creates `cross-seed` folders and hardlinks on every writable grant.
+- **Changes:** `store.json` `linking`, which restarts cross-seed. While enabled and possible (see Link folders), cross-seed creates `cross-seed` folders and hardlinks on writable grants. Upstream can also link missing files into the existing save path of a matching torrent.
 - **Repeat safety:** toggles. Disabling leaves existing links and the torrents seeding from them in place.
 
 ### View API Key
@@ -171,7 +174,7 @@ None. Nothing holds cross-seed on a prompt.
 package_id: cross-seed
 image: crossseed/cross-seed (upstream, unmodified)
 architectures: [x86_64, aarch64]
-subcontainers: [cross-seed-sub, dependency-auth-sub]
+subcontainers: [cross-seed-sub, dependency-auth-sub, scoped-api-sub (when folders are chosen)]
 volumes:
   main: /config (subpath config); store.json at root
   shared: /mnt/volumes/<name>
@@ -179,7 +182,7 @@ volumes:
   prowlarr.public: /mnt/prowlarr (read-only)
 file_models: [store.json, config/config.js]
 startos_managed_env_vars:
-  [CROSS_SEED_CONFIG, QBT_URL, QBT_API_KEY_FILE, PROWLARR_URL, PROWLARR_API_KEY_FILE, SHIM_PORT]
+  [CROSS_SEED_CONFIG, QBT_URL, QBT_API_KEY_FILE, PROWLARR_URL, PROWLARR_API_KEY_FILE, SHIM_PORT, API_PORT, CROSS_SEED_URL, SEARCH_FOLDERS]
 dependencies: [qbittorrent, prowlarr]
 interfaces:
   api: { type: api, port: 2468 }

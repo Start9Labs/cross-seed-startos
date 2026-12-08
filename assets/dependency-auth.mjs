@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import http from 'node:http'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
+import { forwardHttp, upstreamFailed } from './proxy-http.mjs'
 
 const qbittorrent = new URL(process.env.QBT_URL)
 const prowlarr = new URL(process.env.PROWLARR_URL)
@@ -15,11 +16,6 @@ function readKey(res, keyPath) {
     if (key) return key
   } catch {}
   res.writeHead(503).end('Dependency API key is unavailable')
-}
-
-function upstreamFailed(res) {
-  if (res.headersSent) res.destroy()
-  else res.writeHead(502).end('Dependency request failed')
 }
 
 function handleQbittorrent(req, res, url) {
@@ -44,19 +40,7 @@ function handleQbittorrent(req, res, url) {
   delete headers.cookie
   delete headers.host
   const target = new URL(url.pathname + url.search, qbittorrent)
-  const forward = http.request(
-    target,
-    { method: req.method, headers },
-    (reply) => {
-      res.writeHead(reply.statusCode ?? 502, reply.headers)
-      void pipeline(reply, res).catch(() => res.destroy())
-    },
-  )
-  forward.on('error', () => upstreamFailed(res))
-  res.once('close', () => {
-    if (!res.writableFinished) forward.destroy()
-  })
-  req.pipe(forward)
+  forwardHttp(res, target, { method: req.method, headers }, req)
 }
 
 async function handleProwlarr(req, res, url, id, route) {
