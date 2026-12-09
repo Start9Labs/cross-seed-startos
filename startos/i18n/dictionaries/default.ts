@@ -46,6 +46,7 @@ const dict = {
   Subfolder: 35,
   'Folder on the shared volume, such as qbittorrent/movies. Leave empty for the whole volume.': 36,
   'cross-seed has no access to a chosen shared volume': 37,
+  'Unavailable volume': 48,
   '${count} chosen folders cannot be read and are skipped; check them or run Cross-seed Folders': 38,
   'Searching only: ${folders}': 39,
   'Exact matches only: chosen folders need writable volumes and must not overlap link folders': 40,
