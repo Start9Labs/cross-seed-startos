@@ -74,8 +74,7 @@ export const searchFolders = sdk.Action.withInput(
 
   async ({ effects }) => {
     const grants = grantsByForm.get(effects)!
-    const folders =
-      (await storeJson.read((s) => s.searchFolders).once()) ?? []
+    const folders = (await storeJson.read((s) => s.searchFolders).once()) ?? []
     return {
       folders: folders.map(({ volumeId, subfolder }) => ({
         volume: grants.find((grant) => grant.id === volumeId)?.name ?? null,
