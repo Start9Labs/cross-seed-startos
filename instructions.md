@@ -10,8 +10,8 @@
 ## What you get on StartOS
 
 - cross-seed runs as a background service. It has no web page of its own. Its activity is in the service logs.
-- It reads the torrents you seed in qBittorrent and looks for the same releases on your enabled torrent indexers in Prowlarr. Linked matches go into the `cross-seed-link` category; exact matches added without links keep the original category and save location.
-- It checks your indexers' RSS feeds every 30 minutes and looks for matches once a day. Scheduled searches normally skip torrents already searched in the last three days or first seen by cross-seed more than two weeks ago.
+- It reads the torrents you seed in qBittorrent and looks for the same releases on your enabled torrent indexers in Prowlarr. Linked matches go into the `cross-seed-link` category; exact matches added without links keep the original save location.
+- By default it checks your indexers' RSS feeds every 30 minutes and looks for matches once a day. Scheduled searches skip torrents already searched in the last three days or first seen by cross-seed more than two weeks ago. Change these defaults in **Search Settings**.
 - The **API** interface accepts webhook and announce requests from tools such as autobrr.
 
 ## Getting set up
@@ -22,7 +22,9 @@
 
 To also add matches whose file names differ, run **Enable Linking** and give cross-seed **read/write** access to those volumes. New linked matches go into a `cross-seed` folder on each volume. An existing match can receive links at its current save path. Linking stays off if any search source is not on a writable grant or if a chosen folder overlaps a link folder. The **Shared Volumes** check says why.
 
-cross-seed adds the _same_ release from a _different_ tracker: it never searches the tracker a torrent in qBittorrent came from. To re-seed files you moved or kept after removing their torrents, choose their folders in **Cross-seed Folders**. cross-seed then finds their torrents on any of your trackers and adds exact matches at the files' current location. qBittorrent needs access to the same shared volume.
+When searching qBittorrent's torrents, cross-seed looks for the _same_ release on a _different_ tracker. If you removed torrents from qBittorrent but kept their files, select the folders where those files are now in **Cross-seed Folders**. qBittorrent needs access to the same shared volume. With linking off, cross-seed adds exact matches at the files' current location.
+
+cross-seed 6.13.9 cannot add a match while qBittorrent's torrent list is empty.
 
 ## Using cross-seed
 

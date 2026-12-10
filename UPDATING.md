@@ -19,4 +19,5 @@ The image tag is the release without its `v`. Prereleases (`v7.0.0-N`) are not p
    ```
 
 2. Set `dockerVersion` in `startos/manifest/index.ts` to `<version>@sha256:<index digest>`.
-3. Diff `src/configSchema.ts` and `src/config.template.cjs` between the old and new tags. `main.ts` builds the whole config, so a new required option or a changed default lands there.
+3. Diff `src/configSchema.ts` and `src/config.template.cjs` between the tags. Required config lives in `startos/main.ts`; Search Settings defaults live in `startos/fileModels/store.json.ts`.
+4. Check that `assets/validate-block-list.mjs` can load the image’s config schema. Saving a malformed block-list entry must leave the existing settings unchanged.

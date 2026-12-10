@@ -4,8 +4,7 @@ import { sdk } from '../sdk'
 const nullableNumber = (value: number | null) =>
   z.number().nullable().catch(value)
 
-/** Defaults are cross-seed 6.13.9's; searchSettingsError enforces upstream's cross-field rules. */
-export const searchSettingsShape = z.looseObject({
+const searchSettingsShape = z.looseObject({
   searchDays: nullableNumber(1),
   researchDays: z.number().catch(3),
   maxAgeDays: z.number().catch(14),
@@ -24,6 +23,9 @@ export const searchSettingsShape = z.looseObject({
 
 export type SearchSettings = z.infer<typeof searchSettingsShape>
 
+/** Search defaults from cross-seed 6.13.9's config template. */
+export const defaultSearchSettings = () => searchSettingsShape.parse({})
+
 const shape = z.looseObject({
   apiKey: z.string(),
   // Last indexer set read from Prowlarr; kept while Prowlarr is unreachable.
@@ -31,9 +33,7 @@ const shape = z.looseObject({
     .array(z.looseObject({ id: z.number(), name: z.string() }))
     .catch([]),
   linking: z.boolean().catch(false),
-  searchSettings: searchSettingsShape.catch(() =>
-    searchSettingsShape.parse({}),
-  ),
+  searchSettings: searchSettingsShape.catch(defaultSearchSettings),
   // Empty searches every torrent in qBittorrent.
   searchFolders: z
     .array(

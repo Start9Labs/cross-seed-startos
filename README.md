@@ -49,13 +49,13 @@ One volume of its own, every shared volume granted to cross-seed, and each depen
 | ------------------------ | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
 | `main`, subpath `config` | `/config`             | cross-seed's `config.js`, its SQLite database `cross-seed.db`, `torrent_cache/`, `logs/`, and `cross-seeds/` (unused while injecting) |
 | `main`, root             | not mounted           | `store.json`                                                                                                                          |
-| shared volumes           | `/mnt/volumes/<name>` | Every grant, read-write or read-only as granted. Link folders go in `<name>/cross-seed`                                               |
+| shared volumes           | `/mnt/volumes/<name>` | Mountable grants; read-only unless linking is enabled and the grant allows writes. Link folders go in `<name>/cross-seed` |
 | `qbittorrent` `public`   | `/mnt/qbittorrent`    | Read-only; qBittorrent's Web API key, `api-key`                                                                                       |
 | `prowlarr` `public`      | `/mnt/prowlarr`       | Read-only; Prowlarr's API key, `api-key`                                                                                              |
 
-**The shared-volume mount point is a contract with qBittorrent.** qBittorrent mounts each of its own grants at the same `/mnt/volumes/<name>`, and cross-seed reads each torrent's save path from qBittorrent and opens the files there. Grants do not pass through a dependency, so cross-seed needs its own access to each volume. An offline volume leaves an empty read-only folder in its place and fails the Shared Volumes check.
+**The shared-volume mount point is a contract with qBittorrent.** qBittorrent mounts each of its own grants at the same `/mnt/volumes/<name>`, and cross-seed reads each torrent's save path from qBittorrent and opens the files there. Grants do not pass through a dependency, so cross-seed needs its own access to each volume. Unavailable volumes are not mounted or used for folder matching.
 
-**Search source.** With no Cross-seed Folders chosen, cross-seed searches qBittorrent's torrents (`useClientTorrents: true`). With folders chosen, it searches the releases it finds in those folders instead (`dataDirs`, `useClientTorrents: false`): cross-seed's own data-based matching, which reads files by name and size up to `maxDataDepth` 2 and expects one release per item. cross-seed uses only directories it can read on mounted grants. When none is left, cross-seed does not start and only the Cross-seed Folders check runs. While a selected volume is mounted, the check retries every 30 seconds when failing and every five minutes otherwise. Grant changes or a change to which folders are readable restart cross-seed without changing the stored selection.
+**Search source.** With no Cross-seed Folders chosen, cross-seed searches qBittorrent's torrents (`useClientTorrents: true`). With folders chosen, it searches the releases it finds in those folders instead (`dataDirs`, `useClientTorrents: false`): cross-seed's own data-based matching, which reads files by name and size up to the Folder Depth in Search Settings (default 2) and expects one release per item. cross-seed uses only directories it can read on mounted grants. When none is left, cross-seed does not start and only the Cross-seed Folders check runs. While a selected volume is mounted, the check retries every 30 seconds when failing and every five minutes otherwise. Grant changes or a change to which folders are readable restart cross-seed without changing the stored selection.
 
 **Link folders.** Until Enable Linking turns linking on, cross-seed mounts shared volumes read-only even when it has a writable grant. It injects only exact matches at the original save paths (`matchMode: strict`). With linking on, cross-seed needs linkable sources for every search candidate: every qBittorrent save path, or every chosen folder, must be on a mounted read/write grant. Chosen folders and link folders must not overlap in either direction. When that holds, each writable mount contributes a `/mnt/volumes/<name>/cross-seed` link folder. cross-seed hardlinks matched files into `<linkDir>/<tracker>/` and injects using that save path. Those mounts must support hardlinks. Otherwise links stay off for the whole library. Without folders, the package re-checks the library at startup and every five minutes (every 30 seconds while the check fails) and restarts when the mode changes.
 
@@ -63,7 +63,7 @@ One volume of its own, every shared volume granted to cross-seed, and each depen
 
 | File               | Format | Model               | Written by                                                  |
 | ------------------ | ------ | ------------------- | ----------------------------------------------------------- |
-| `store.json`       | JSON   | `FileHelper.json`   | Init (`apiKey`), Reset API Key, the Prowlarr Indexers check |
+| `store.json`       | JSON   | `FileHelper.json`   | Init, configuration actions, the Prowlarr Indexers check |
 | `config/config.js` | JS     | `FileHelper.string` | Every start                                                 |
 
 | `store.json` key   | Set by                            | Meaning                                                                            |
@@ -72,6 +72,7 @@ One volume of its own, every shared volume granted to cross-seed, and each depen
 | `prowlarrIndexers` | Prowlarr Indexers check           | The enabled torrent indexers last read from Prowlarr, `{ id, name }`               |
 | `searchFolders`    | Cross-seed Folders                | `{ volumeId, subfolder }` per chosen folder; empty searches qBittorrent's torrents |
 | `linking`          | Enable / Disable Linking          | Whether cross-seed may link into writable shared volumes; off by default           |
+| `searchSettings`   | Search Settings                   | Scheduling, search and matching options                                           |
 
 **The whole configuration is the package's.** `config.js` is one line, `module.exports = JSON.parse(process.env.CROSS_SEED_CONFIG)`, rewritten on every start. The environment variable is built in `main.ts` and points at the loopback shim with placeholder credentials. cross-seed never receives either dependency's API key. A hand edit to `config.js` is overwritten on the next start. What the package sets, beside upstream's defaults:
 
@@ -116,7 +117,7 @@ Install generates the API key. cross-seed then starts with no indexers. The Prow
 ### Search Settings
 
 - **When:** to change what cross-seed searches for, how often, and how strictly it matches.
-- **Changes:** `store.json` `searchSettings`, which restarts cross-seed. Saving checks upstream's cross-field rules first: Re-search After at least 3× the Search Interval, and with scheduled search on, Only Search Torrents Added Within 2–5× Re-search After. Season packs below 100% also need Partial matching. Match mode and season packs apply only while linking is in effect; without linking cross-seed stays on `strict`.
+- **Changes:** `store.json` `searchSettings`, which restarts cross-seed. With scheduled search on, Re-search After must be at least 3× the Search Interval, and the age limit must be 2–5× Re-search After. Season packs below 100% need Partial matching. The pinned image validates nonempty block lists before saving, in a temporary subcontainer without data mounts. Invalid entries leave the saved settings unchanged. Match mode and season packs apply only while linking is in effect; without linking cross-seed stays on `strict`.
 - **Repeat safety:** replaces all the settings each time.
 
 ### Cross-seed Folders
@@ -170,7 +171,8 @@ None. Nothing holds cross-seed on a prompt.
 3. Sonarr and Radarr ID lookups and notification webhooks are not configured.
 4. Linking is off by default. With it on, a library spanning linkable and non-linkable storage still uses exact-only mode for everything; cross-seed does not mix linked and unlinked injection.
 5. Search Settings covers the search, matching and content options. Client, indexer, path and API options stay package-managed.
-6. cross-seed adds the same release from a _different_ tracker: it never searches a qBittorrent torrent's own tracker. Re-seeding relocated files from their original trackers needs Cross-seed Folders, whose data-based matches are added at the files' current location.
+6. When searching qBittorrent's torrents, cross-seed skips each torrent's own trackers. Cross-seed Folders can find torrents for files that are no longer in qBittorrent. With linking off, exact matches use the files' current location.
+7. Upstream 6.13.9 cannot inject matches into an empty qBittorrent library.
 
 ---
 
