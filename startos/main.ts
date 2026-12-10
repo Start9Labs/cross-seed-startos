@@ -28,6 +28,7 @@ import {
   qbittorrentMountpoint,
   qbittorrentPathsAreMounted,
   runAs,
+  searchConfig,
   torznabUrl,
 } from './utils'
 
@@ -60,6 +61,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
       prowlarrIndexers: s.prowlarrIndexers,
       searchFolders: s.searchFolders,
       linking: s.linking,
+      searchSettings: s.searchSettings,
     }))
     .const(effects)
   if (!store?.apiKey) throw new Error('store.json has no API key')
@@ -324,29 +326,15 @@ export const main = sdk.setupMain(async ({ effects }) => {
     linkType: 'hardlink',
     linkCategory: 'cross-seed-link',
     flatLinking: false,
-    // Flexible matching and season packs from episodes need a link folder.
-    matchMode: linking ? 'flexible' : 'strict',
-    seasonFromEpisodes: linking ? 1 : null,
     skipRecheck: true,
     autoResumeMaxDownload: 52428800,
     ignoreNonRelevantFilesToResume: false,
-    maxDataDepth: 2,
     torrentDir: null,
     outputDir: null,
-    includeSingleEpisodes: false,
-    includeNonVideos: false,
-    fuzzySizeThreshold: 0.02,
-    excludeOlder: '2 weeks',
-    excludeRecentSearch: '3 days',
     action: 'inject',
-    duplicateCategories: false,
-    rssCadence: '30 minutes',
-    searchCadence: '1 day',
     snatchTimeout: '30 seconds',
     searchTimeout: '2 minutes',
-    searchLimit: 400,
-    blockList: [],
-    delay: 30,
+    ...searchConfig(store.searchSettings, linking),
   }
 
   return daemons

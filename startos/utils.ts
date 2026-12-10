@@ -1,4 +1,6 @@
 import { posix } from 'node:path'
+import type { SearchSettings } from './fileModels/store.json'
+import { i18n } from './i18n'
 
 export const apiPort = 2468
 export const apiHostId = 'api'
@@ -77,4 +79,50 @@ export async function qbittorrentPathsAreMounted(
       isWithin(save_path, writableMounts) &&
       (!content_path || isWithin(content_path, writableMounts)),
   )
+}
+
+/** The first upstream rule the settings break, or null. */
+export function searchSettingsError(s: SearchSettings): string | null {
+  if (s.searchDays !== null) {
+    if (s.researchDays < 3 * s.searchDays)
+      return i18n(
+        'Re-search After must be at least 3 times the Search Interval',
+      )
+    if (s.maxAgeDays < 2 * s.researchDays || s.maxAgeDays > 5 * s.researchDays)
+      return i18n(
+        'Only Search Torrents Added Within must be 2 to 5 times Re-search After',
+      )
+  }
+  if (
+    s.seasonFromEpisodesPercent !== null &&
+    s.seasonFromEpisodesPercent < 100 &&
+    s.linkedMatchMode !== 'partial'
+  )
+    return i18n('Season Packs From Episodes below 100% needs Partial matching')
+  return null
+}
+
+/** cross-seed options the Search Settings action owns. */
+export function searchConfig(s: SearchSettings, linking: boolean) {
+  const days = (n: number | null) => (n === null ? null : `${n} days`)
+  return {
+    // Flexible and partial matching and season packs from episodes need a link folder.
+    matchMode: linking ? s.linkedMatchMode : 'strict',
+    seasonFromEpisodes:
+      linking && s.seasonFromEpisodesPercent !== null
+        ? s.seasonFromEpisodesPercent / 100
+        : null,
+    includeSingleEpisodes: s.includeSingleEpisodes,
+    includeNonVideos: s.includeNonVideos,
+    fuzzySizeThreshold: s.fuzzySizePercent / 100,
+    excludeOlder: days(s.maxAgeDays),
+    excludeRecentSearch: days(s.researchDays),
+    searchCadence: days(s.searchDays),
+    rssCadence: s.rssMinutes === null ? null : `${s.rssMinutes} minutes`,
+    searchLimit: s.searchLimit,
+    delay: s.delaySeconds,
+    duplicateCategories: s.duplicateCategories,
+    blockList: s.blockList,
+    maxDataDepth: s.maxDataDepth,
+  }
 }

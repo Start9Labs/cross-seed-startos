@@ -22,10 +22,13 @@
 
 To also add matches whose file names differ, run **Enable Linking** and give cross-seed **read/write** access to those volumes. New linked matches go into a `cross-seed` folder on each volume. An existing match can receive links at its current save path. Linking stays off if any search source is not on a writable grant or if a chosen folder overlaps a link folder. The **Shared Volumes** check says why.
 
+cross-seed adds the _same_ release from a _different_ tracker: it never searches the tracker a torrent in qBittorrent came from. To re-seed files you moved or kept after removing their torrents, choose their folders in **Cross-seed Folders**. cross-seed then finds their torrents on any of your trackers and adds exact matches at the files' current location. qBittorrent needs access to the same shared volume.
+
 ## Using cross-seed
 
 ### Actions
 
+- **Search Settings** chooses what cross-seed searches for (single episodes and non-video torrents are off by default), how often it searches and reads RSS, how far back it looks, and how strictly it matches.
 - **Cross-seed Folders** limits cross-seed to folders you choose on shared volumes, such as `qbittorrent/movies`. cross-seed then scans those folders and searches for the releases in them instead of every torrent in qBittorrent. Keep one release per item in each folder. Leave the list empty to search all of qBittorrent's torrents.
 - **Enable Linking / Disable Linking** lets cross-seed create hardlinks so it can add matches whose file names differ. It is off by default.
 - **View API Key** shows the key the API interface requires. Give it to autobrr or a torrent client script, either as the `X-Api-Key` header or as `?apikey=` on the URL.

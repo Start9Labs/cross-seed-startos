@@ -30,11 +30,11 @@
 
 The package runs upstream's unmodified image, pinned by tag and manifest-list digest, for x86_64 and aarch64. The primary daemon and the dependency auth shim use the image. They run in separate subcontainers, `cross-seed-sub` and `dependency-auth-sub`, as uid/gid `1000:1000` (the image's `node` user), except the `chown` oneshot:
 
-| Process            | Command                               | Purpose                                                                                   |
-| ------------------ | ------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `chown` (oneshot)  | `chown -R 1000:1000 /config`, as root | Gives the daemon ownership of its data directory before it starts                         |
-| `dependency-auth` | `node /assets/dependency-auth.mjs`   | The dependency auth shim on `127.0.0.1:8079`                                              |
-| `primary`          | the image entrypoint with `daemon`    | `catatonit -- cross-seed daemon`, run as the container's init |
+| Process           | Command                               | Purpose                                                           |
+| ----------------- | ------------------------------------- | ----------------------------------------------------------------- |
+| `chown` (oneshot) | `chown -R 1000:1000 /config`, as root | Gives the daemon ownership of its data directory before it starts |
+| `dependency-auth` | `node /assets/dependency-auth.mjs`    | The dependency auth shim on `127.0.0.1:8079`                      |
+| `primary`         | the image entrypoint with `daemon`    | `catatonit -- cross-seed daemon`, run as the container's init     |
 
 **Dependency auth shim.** The shim listens only on the package's loopback. It reads dependency keys from their read-only mounts on each request.
 
@@ -66,27 +66,27 @@ One volume of its own, every shared volume granted to cross-seed, and each depen
 | `store.json`       | JSON   | `FileHelper.json`   | Init (`apiKey`), Reset API Key, the Prowlarr Indexers check |
 | `config/config.js` | JS     | `FileHelper.string` | Every start                                                 |
 
-| `store.json` key   | Set by                            | Meaning                                                              |
-| ------------------ | --------------------------------- | -------------------------------------------------------------------- |
-| `apiKey`           | Init, when missing; Reset API Key | cross-seed's own API key, 32 letters and digits                      |
-| `prowlarrIndexers` | Prowlarr Indexers check           | The enabled torrent indexers last read from Prowlarr, `{ id, name }` |
+| `store.json` key   | Set by                            | Meaning                                                                            |
+| ------------------ | --------------------------------- | ---------------------------------------------------------------------------------- |
+| `apiKey`           | Init, when missing; Reset API Key | cross-seed's own API key, 32 letters and digits                                    |
+| `prowlarrIndexers` | Prowlarr Indexers check           | The enabled torrent indexers last read from Prowlarr, `{ id, name }`               |
 | `searchFolders`    | Cross-seed Folders                | `{ volumeId, subfolder }` per chosen folder; empty searches qBittorrent's torrents |
-| `linking`          | Enable / Disable Linking          | Whether cross-seed may link into writable shared volumes; off by default |
+| `linking`          | Enable / Disable Linking          | Whether cross-seed may link into writable shared volumes; off by default           |
 
 **The whole configuration is the package's.** `config.js` is one line, `module.exports = JSON.parse(process.env.CROSS_SEED_CONFIG)`, rewritten on every start. The environment variable is built in `main.ts` and points at the loopback shim with placeholder credentials. cross-seed never receives either dependency's API key. A hand edit to `config.js` is overwritten on the next start. What the package sets, beside upstream's defaults:
 
-| Option                                        | Value                                                                       |
-| --------------------------------------------- | --------------------------------------------------------------------------- |
-| `torznab`                                     | `http://127.0.0.1:8079/<id>/api?apikey=startos` per stored indexer          |
-| `torrentClients`                              | the auth shim                                                               |
-| `useClientTorrents`, `dataDirs` | `true` and none; with folders chosen, `false` and the chosen folders. `torrentDir` unset |
-| `action`                                      | `inject`; linked matches use the `cross-seed-link` category                 |
-| `linkDirs` | one per writable mount while linking is enabled and possible; `linkType: hardlink` |
-| `matchMode`                                   | `flexible` with a link folder, else `strict`                                |
-| `seasonFromEpisodes`                          | `1` with a link folder, else `null`                                         |
-| `host`, `port` | unset (every IPv4 and IPv6 address), `2468` |
-| `apiKey`                                      | `store.json` `apiKey`                                                       |
-| `sonarr`, `radarr`, `notificationWebhookUrls` | empty                                                                       |
+| Option                                                                                                                                                                                                              | Value                                                                                                                 |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `torznab`                                                                                                                                                                                                           | `http://127.0.0.1:8079/<id>/api?apikey=startos` per stored indexer                                                    |
+| `torrentClients`                                                                                                                                                                                                    | the auth shim                                                                                                         |
+| `useClientTorrents`, `dataDirs`                                                                                                                                                                                     | `true` and none; with folders chosen, `false` and the chosen folders. `torrentDir` unset                              |
+| `action`                                                                                                                                                                                                            | `inject`; linked matches use the `cross-seed-link` category                                                           |
+| `linkDirs`                                                                                                                                                                                                          | one per writable mount while linking is enabled and possible; `linkType: hardlink`                                    |
+| `matchMode`, `seasonFromEpisodes`                                                                                                                                                                                   | `strict` and none without a link folder; with one, Search Settings' match mode and season-pack share                  |
+| `searchCadence`, `excludeRecentSearch`, `excludeOlder`, `rssCadence`, `includeSingleEpisodes`, `includeNonVideos`, `fuzzySizeThreshold`, `searchLimit`, `delay`, `maxDataDepth`, `duplicateCategories`, `blockList` | Search Settings; defaults are upstream's (1 day, 3 days, 14 days, 30 minutes, off, off, 2%, 400, 30 s, 2, off, empty) |
+| `host`, `port`                                                                                                                                                                                                      | unset (every IPv4 and IPv6 address), `2468`                                                                           |
+| `apiKey`                                                                                                                                                                                                            | `store.json` `apiKey`                                                                                                 |
+| `sonarr`, `radarr`, `notificationWebhookUrls`                                                                                                                                                                       | empty                                                                                                                 |
 
 ## Dependencies
 
@@ -112,6 +112,12 @@ Cross-seed Folders scopes cross-seed's own searching: scheduled searches, RSS an
 Install generates the API key. cross-seed then starts with no indexers. The Prowlarr Indexers check runs immediately, stores Prowlarr's enabled torrent indexers, and restarts cross-seed with them. On every start cross-seed validates its configuration, logs in to qBittorrent through the shim, and creates its `cross-seed` tag in qBittorrent.
 
 ## Actions
+
+### Search Settings
+
+- **When:** to change what cross-seed searches for, how often, and how strictly it matches.
+- **Changes:** `store.json` `searchSettings`, which restarts cross-seed. Saving checks upstream's cross-field rules first: Re-search After at least 3× the Search Interval, and with scheduled search on, Only Search Torrents Added Within 2–5× Re-search After. Season packs below 100% also need Partial matching. Match mode and season packs apply only while linking is in effect; without linking cross-seed stays on `strict`.
+- **Repeat safety:** replaces all the settings each time.
 
 ### Cross-seed Folders
 
@@ -145,13 +151,13 @@ None. Nothing holds cross-seed on a prompt.
 
 ## Health Checks
 
-| Check             | Probes                                                                  | Failure means                                                                                                                                                              |
-| ----------------- | ----------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| cross-seed        | `GET /api/ping` on port 2468                                            | The daemon exited or never got past startup validation. The log names the failing option; a qBittorrent login error means qBittorrent is down or its API key is unreadable |
-| Prowlarr Indexers | `GET /api/v1/indexer` on Prowlarr at start, then every five minutes, or every 30 seconds while failing | Prowlarr is unreachable (cross-seed keeps the last indexer set), or it has no enabled torrent indexer. A changed set is stored and restarts cross-seed                     |
-| Cross-seed Folders | Checks selected folders as the daemon user | Some selected folders cannot be read and are skipped. With none left, cross-seed waits for a readable folder. Success lists the active folders |
-| Shared Volumes    | Mounted grants and qBittorrent save paths; disabled without grants     | A granted volume could not be mounted or qBittorrent's save locations could not be checked. Success lists link folders or reports exact-only mode                            |
-| Dependencies      | Resolves qBittorrent and Prowlarr and checks for their `public` volumes | Install or update the named package                                                                                                                                         |
+| Check              | Probes                                                                                                 | Failure means                                                                                                                                                              |
+| ------------------ | ------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| cross-seed         | `GET /api/ping` on port 2468                                                                           | The daemon exited or never got past startup validation. The log names the failing option; a qBittorrent login error means qBittorrent is down or its API key is unreadable |
+| Prowlarr Indexers  | `GET /api/v1/indexer` on Prowlarr at start, then every five minutes, or every 30 seconds while failing | Prowlarr is unreachable (cross-seed keeps the last indexer set), or it has no enabled torrent indexer. A changed set is stored and restarts cross-seed                     |
+| Cross-seed Folders | Checks selected folders as the daemon user                                                             | Some selected folders cannot be read and are skipped. With none left, cross-seed waits for a readable folder. Success lists the active folders                             |
+| Shared Volumes     | Mounted grants and qBittorrent save paths; disabled without grants                                     | A granted volume could not be mounted or qBittorrent's save locations could not be checked. Success lists link folders or reports exact-only mode                          |
+| Dependencies       | Resolves qBittorrent and Prowlarr and checks for their `public` volumes                                | Install or update the named package                                                                                                                                        |
 
 ## Backups and Restore
 
@@ -163,7 +169,8 @@ None. Nothing holds cross-seed on a prompt.
 2. Indexers come only from Prowlarr; there is no way to add a Torznab URL by hand.
 3. Sonarr and Radarr ID lookups and notification webhooks are not configured.
 4. Linking is off by default. With it on, a library spanning linkable and non-linkable storage still uses exact-only mode for everything; cross-seed does not mix linked and unlinked injection.
-5. The package manages all upstream options. The search cadence and exclusion windows use upstream's defaults.
+5. Search Settings covers the search, matching and content options. Client, indexer, path and API options stay package-managed.
+6. cross-seed adds the same release from a _different_ tracker: it never searches a qBittorrent torrent's own tracker. Re-seeding relocated files from their original trackers needs Cross-seed Folders, whose data-based matches are added at the files' current location.
 
 ---
 
@@ -181,11 +188,18 @@ volumes:
   prowlarr.public: /mnt/prowlarr (read-only)
 file_models: [store.json, config/config.js]
 startos_managed_env_vars:
-  [CROSS_SEED_CONFIG, QBT_URL, QBT_API_KEY_FILE, PROWLARR_URL, PROWLARR_API_KEY_FILE, SHIM_PORT]
+  [
+    CROSS_SEED_CONFIG,
+    QBT_URL,
+    QBT_API_KEY_FILE,
+    PROWLARR_URL,
+    PROWLARR_API_KEY_FILE,
+    SHIM_PORT,
+  ]
 dependencies: [qbittorrent, prowlarr]
 interfaces:
   api: { type: api, port: 2468 }
-actions: [search-folders, linking, view-api-key, reset-api-key]
+actions: [search-settings, search-folders, linking, view-api-key, reset-api-key]
 tasks: []
 health_checks: [primary, prowlarr, search-folders, shared-volumes, dependencies]
 ```
