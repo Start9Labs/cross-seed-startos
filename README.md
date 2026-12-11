@@ -30,11 +30,11 @@
 
 The package runs upstream's unmodified image, pinned by tag and manifest-list digest, for x86_64 and aarch64. The primary daemon and the dependency auth shim use the image. They run in separate subcontainers, `cross-seed-sub` and `dependency-auth-sub`, as uid/gid `1000:1000` (the image's `node` user), except the `chown` oneshot:
 
-| Process           | Command                                      | Purpose                                                                 |
-| ----------------- | -------------------------------------------- | ----------------------------------------------------------------------- |
-| `chown` (oneshot) | `chown -R 1000:1000 /config`, as root        | Gives the daemon ownership of its data directory before it starts       |
-| `dependency-auth` | `node /assets/dependency-auth.mjs`           | The dependency auth shim on `127.0.0.1:8079`                            |
-| `primary`         | the image entrypoint with `daemon`           | `catatonit -- cross-seed daemon`, run as the container's init           |
+| Process           | Command                               | Purpose                                                           |
+| ----------------- | ------------------------------------- | ----------------------------------------------------------------- |
+| `chown` (oneshot) | `chown -R 1000:1000 /config`, as root | Gives the daemon ownership of its data directory before it starts |
+| `dependency-auth` | `node /assets/dependency-auth.mjs`    | The dependency auth shim on `127.0.0.1:8079`                      |
+| `primary`         | the image entrypoint with `daemon`    | `catatonit -- cross-seed daemon`, run as the container's init     |
 
 **Dependency auth shim.** The shim listens only on the package's loopback. It reads dependency keys from their read-only mounts on each request.
 
