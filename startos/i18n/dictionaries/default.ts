@@ -97,6 +97,9 @@ const dict = {
   'Re-search After must be at least 3 times the Search Interval': 84,
   'Only Search Torrents Added Within must be 2 to 5 times Re-search After': 85,
   'Season Packs From Episodes below 100% needs Partial matching': 86,
+  'Detailed Logs': 87,
+  'Show search filter reasons and debugging messages in the service logs.': 88,
+  'Detailed logs can contain private tracker download links. Turn them off after troubleshooting and review logs before sharing them.': 89,
 } as const
 
 /**

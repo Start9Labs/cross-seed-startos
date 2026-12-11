@@ -38,14 +38,16 @@ cross-seed 6.13.9 cannot add a match while qBittorrent's torrent list is empty.
 
 ### When cross-seed skips your files
 
-With **Cross-seed Folders** chosen, cross-seed skips some items without searching for them. The service logs give the reason for each one. It skips:
+With **Cross-seed Folders** chosen, check these settings if a release isn't found:
 
-- **Anything too deep.** cross-seed looks at most **Folder Depth** levels below a chosen folder (3 by default, set in **Search Settings**). With `media` chosen, `media/Movies/<release>/<file>` is reached; `media/Movies/2020/<release>/<file>` is not. Choose folders closer to your releases, such as `media/Movies` and `media/TV` as separate entries.
-- **Folders named like a Radarr or Sonarr library folder**, `Title (Year)` with no resolution or group. The video files inside are still searched on their own.
-- **Mostly non-video releases**, such as music, books and software, unless **Include Non-Video Torrents** is on.
-- **Single TV episodes**, unless **Include Single Episodes** is on.
+- **Folder Depth** limits which paths become candidates in a scan (3 levels by default). With `media` chosen, `media/Movies/<release>/<file>` can be searched on its own; `media/Movies/2020/<release>/<file>` cannot. Choose folders closer to your releases, such as `media/Movies` and `media/TV`.
+- **Radarr or Sonarr library folders** named `Title (Year)` can be skipped. The video files inside can still be considered if Folder Depth reaches them.
+- **Include Non-Video Torrents** lets cross-seed consider releases such as music, books and software. Keep these in their own release folders: standalone non-video files aren't candidates.
+- **Include Single Episodes** lets searches consider individual TV episodes.
 
-With linking off, a match must have exactly the release's original folder and file names and sizes. Moving a whole release folder is fine; renaming it or taking files out of it is not.
+With linking off, keep the files and relative paths recorded in the original torrent. Moving an intact release folder is fine.
+
+For filter and rejection reasons, turn on **Detailed Logs** in **Search Settings**. The logs do not list paths omitted by discovery. Detailed logs can contain private tracker download links. Turn them off after troubleshooting and review the logs before sharing them.
 
 ### Searching right away
 

@@ -19,6 +19,7 @@ const searchSettingsShape = z.looseObject({
   duplicateCategories: z.boolean().catch(false),
   blockList: z.array(z.string()).catch([]),
   maxDataDepth: z.number().catch(3),
+  detailedLogs: z.boolean().catch(false),
 })
 
 export type SearchSettings = z.infer<typeof searchSettingsShape>
