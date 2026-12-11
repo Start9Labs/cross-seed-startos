@@ -369,7 +369,11 @@ export const main = sdk.setupMain(async ({ effects }) => {
     .addDaemon('primary', {
       subcontainer,
       exec: {
-        command: sdk.useEntrypoint(['daemon', '--verbose']),
+        command: sdk.useEntrypoint(
+          store.searchSettings.detailedLogs
+            ? ['daemon', '--verbose']
+            : ['daemon'],
+        ),
         runAsInit: true,
         user: runAs,
         env: { CROSS_SEED_CONFIG: JSON.stringify(config), TZ: 'Etc/UTC' },

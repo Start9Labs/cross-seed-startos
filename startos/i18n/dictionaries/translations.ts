@@ -89,6 +89,9 @@ export default {
     84: 'Volver a buscar tras debe ser al menos 3 veces el Intervalo de búsqueda',
     85: 'Buscar solo torrents añadidos en los últimos debe ser de 2 a 5 veces Volver a buscar tras',
     86: 'Temporadas a partir de episodios por debajo del 100% requiere coincidencia Parcial',
+    87: 'Registros detallados',
+    88: 'Muestra los motivos de filtrado y los mensajes de depuración en los registros del servicio.',
+    89: 'Los registros detallados pueden contener enlaces de descarga de trackers privados. Desactívelos al terminar el diagnóstico y revíselos antes de compartirlos.',
   },
   de_DE: {
     0: 'Starte cross-seed!',
@@ -178,6 +181,9 @@ export default {
     84: 'Erneut suchen nach muss mindestens das Dreifache des Suchintervalls sein',
     85: 'Nur Torrents durchsuchen, die hinzugefügt wurden innerhalb von, muss das 2- bis 5-Fache von Erneut suchen nach sein',
     86: 'Staffelpakete aus Folgen unter 100% erfordert den Abgleich Teilweise',
+    87: 'Ausführliche Protokolle',
+    88: 'Zeigt Filtergründe und Debugmeldungen in den Dienstprotokollen an.',
+    89: 'Ausführliche Protokolle können Downloadlinks privater Tracker enthalten. Schalten Sie sie nach der Fehlersuche aus und prüfen Sie die Protokolle vor dem Teilen.',
   },
   pl_PL: {
     0: 'Uruchamianie cross-seed!',
@@ -267,6 +273,9 @@ export default {
     84: 'Ponowne wyszukiwanie po musi wynosić co najmniej 3-krotność Odstępu wyszukiwania',
     85: 'Wyszukuj tylko torrenty dodane w ciągu musi wynosić od 2 do 5 razy Ponowne wyszukiwanie po',
     86: 'Sezony z odcinków poniżej 100% wymagają dopasowania Częściowego',
+    87: 'Szczegółowe logi',
+    88: 'Pokazuje przyczyny filtrowania i komunikaty diagnostyczne w logach usługi.',
+    89: 'Szczegółowe logi mogą zawierać linki pobierania z prywatnych trackerów. Wyłącz je po zakończeniu diagnostyki i sprawdź logi przed udostępnieniem.',
   },
   fr_FR: {
     0: 'Démarrage de cross-seed !',
@@ -356,5 +365,8 @@ export default {
     84: "Nouvelle recherche après doit valoir au moins 3 fois l'Intervalle de recherche",
     85: 'Rechercher uniquement les torrents ajoutés depuis moins de doit valoir 2 à 5 fois Nouvelle recherche après',
     86: 'Saisons à partir des épisodes en dessous de 100 % nécessite la correspondance Partielle',
+    87: 'Journaux détaillés',
+    88: 'Affiche les raisons du filtrage et les messages de débogage dans les journaux du service.',
+    89: 'Les journaux détaillés peuvent contenir des liens de téléchargement de trackers privés. Désactivez-les après le dépannage et vérifiez les journaux avant de les partager.',
   },
 } satisfies Record<string, LangDict>

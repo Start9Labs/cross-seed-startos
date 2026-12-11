@@ -34,7 +34,7 @@ The package runs upstream's unmodified image, pinned by tag and manifest-list di
 | ----------------- | -------------------------------------------- | ----------------------------------------------------------------------- |
 | `chown` (oneshot) | `chown -R 1000:1000 /config`, as root        | Gives the daemon ownership of its data directory before it starts       |
 | `dependency-auth` | `node /assets/dependency-auth.mjs`           | The dependency auth shim on `127.0.0.1:8079`                            |
-| `primary`         | the image entrypoint with `daemon --verbose` | `catatonit -- cross-seed daemon --verbose`, run as the container's init |
+| `primary`         | the image entrypoint with `daemon`           | `catatonit -- cross-seed daemon`, run as the container's init           |
 
 **Dependency auth shim.** The shim listens only on the package's loopback. It reads dependency keys from their read-only mounts on each request.
 
@@ -57,14 +57,9 @@ One volume of its own, every shared volume granted to cross-seed, and each depen
 
 **Search source.** With no Cross-seed Folders chosen, cross-seed searches qBittorrent's torrents (`useClientTorrents: true`). With folders chosen, it searches the releases it finds in those folders instead (`dataDirs`, `useClientTorrents: false`): cross-seed's own data-based matching, which reads files by name and size up to the Folder Depth in Search Settings and expects one release per item. Folder Depth defaults to 3, not upstream's 2: a chosen volume usually holds category folders, so a release's files sit three levels down (`Movies/<release>/<file>`). cross-seed uses only directories it can read on mounted grants. When none is left, cross-seed does not start and only the Cross-seed Folders check runs. While a selected volume is mounted, the check retries every 30 seconds when failing and every five minutes otherwise. Grant changes or a change to which folders are readable restart cross-seed without changing the stored selection.
 
-**Skipped items.** Before searching, cross-seed 6.13.9 drops data items it judges unsuitable (`filterByContent` in `preFilter.ts`):
+**Discovery and filters.** Folder Depth limits the candidate paths found in a scan, not the contents of a directory already selected as a candidate. The scanner does not consider standalone non-video files as candidates. Among the paths it does find, `filterByContent` can skip Radarr- or Sonarr-style `Title (Year)` folders, items whose non-video share exceeds Size Tolerance, and single episodes. The content toggles control the latter two filters. A video file inside a skipped library folder can still be a candidate if Folder Depth reaches it.
 
-- a directory named like a Radarr or Sonarr folder, `Title (Year)` with no resolution, source or group, that holds video; its video files are searched on their own when Folder Depth reaches them;
-- an item whose non-video share of the size exceeds Size Tolerance, unless Include Non-Video Torrents is on;
-- a single episode, unless Include Single Episodes is on;
-- anything deeper than Folder Depth below a chosen folder.
-
-Exact matching also needs the release's folder and file names and sizes as the torrent has them, so files taken out of their release folder only match a single-file torrent. cross-seed runs with `--verbose`, so the service logs give the reason for each skipped item and each rejected candidate.
+**Search diagnostics.** Detailed Logs in Search Settings adds `--verbose` to the daemon command. It shows content filter and candidate rejection reasons in the service logs, not paths omitted during discovery. It defaults to off: upstream debug messages can include private tracker download links. Disabling it stops forwarding debug messages to the service logs; it does not remove existing entries or change cross-seed's log files.
 
 **Link folders.** Until Enable Linking turns linking on, cross-seed mounts shared volumes read-only even when it has a writable grant. It injects only exact matches at the original save paths (`matchMode: strict`). With linking on, cross-seed needs linkable sources for every search candidate: every qBittorrent save path, or every chosen folder, must be on a mounted read/write grant. Chosen folders and link folders must not overlap in either direction. When that holds, each writable mount contributes a `/mnt/volumes/<name>/cross-seed` link folder. cross-seed hardlinks matched files into `<linkDir>/<tracker>/` and injects using that save path. Those mounts must support hardlinks. Otherwise links stay off for the whole library. Without folders, the package re-checks the library at startup and every five minutes (every 30 seconds while the check fails) and restarts when the mode changes.
 
@@ -81,7 +76,7 @@ Exact matching also needs the release's folder and file names and sizes as the t
 | `prowlarrIndexers` | Prowlarr Indexers check           | The enabled torrent indexers last read from Prowlarr, `{ id, name }`               |
 | `searchFolders`    | Cross-seed Folders                | `{ volumeId, subfolder }` per chosen folder; empty searches qBittorrent's torrents |
 | `linking`          | Enable / Disable Linking          | Whether cross-seed may link into writable shared volumes; off by default           |
-| `searchSettings`   | Search Settings                   | Scheduling, search and matching options                                            |
+| `searchSettings`   | Search Settings                   | Scheduling, search, matching and detailed logging options                          |
 
 **The whole configuration is the package's.** `config.js` is one line, `module.exports = JSON.parse(process.env.CROSS_SEED_CONFIG)`, rewritten on every start. The environment variable is built in `main.ts` and points at the loopback shim with placeholder credentials. cross-seed never receives either dependency's API key. A hand edit to `config.js` is overwritten on the next start. What the package sets, beside upstream's defaults:
 
@@ -182,7 +177,6 @@ None. Nothing holds cross-seed on a prompt.
 5. Search Settings covers the search, matching and content options. Client, indexer, path and API options stay package-managed.
 6. When searching qBittorrent's torrents, cross-seed skips each torrent's own trackers. Cross-seed Folders can find torrents for files that are no longer in qBittorrent. With linking off, exact matches use the files' current location.
 7. Upstream 6.13.9 cannot inject matches into an empty qBittorrent library. The upstream fix (#1237) is on `master` only; a 6.x backport is requested in cross-seed/cross-seed#1288.
-8. The service logs are verbose: one line per candidate per search.
 
 ---
 

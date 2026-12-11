@@ -154,6 +154,16 @@ const inputSpec = InputSpec.of({
       { placeholder: 'name:sample' },
     ),
   ),
+  detailedLogs: Value.toggle({
+    name: i18n('Detailed Logs'),
+    description: i18n(
+      'Show search filter reasons and debugging messages in the service logs.',
+    ),
+    warning: i18n(
+      'Detailed logs can contain private tracker download links. Turn them off after troubleshooting and review logs before sharing them.',
+    ),
+    default: defaults.detailedLogs,
+  }),
 })
 
 export const searchSettings = sdk.Action.withInput(
