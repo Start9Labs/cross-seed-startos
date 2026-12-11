@@ -36,6 +36,17 @@ cross-seed 6.13.9 cannot add a match while qBittorrent's torrent list is empty.
 - **View API Key** shows the key the API interface requires. Give it to autobrr or a torrent client script, either as the `X-Api-Key` header or as `?apikey=` on the URL.
 - **Reset API Key** replaces the key. Anything using the old key stops working until you give it the new one.
 
+### When cross-seed skips your files
+
+With **Cross-seed Folders** chosen, cross-seed skips some items without searching for them. The service logs give the reason for each one. It skips:
+
+- **Anything too deep.** cross-seed looks at most **Folder Depth** levels below a chosen folder (3 by default, set in **Search Settings**). With `media` chosen, `media/Movies/<release>/<file>` is reached; `media/Movies/2020/<release>/<file>` is not. Choose folders closer to your releases, such as `media/Movies` and `media/TV` as separate entries.
+- **Folders named like a Radarr or Sonarr library folder**, `Title (Year)` with no resolution or group. The video files inside are still searched on their own.
+- **Mostly non-video releases**, such as music, books and software, unless **Include Non-Video Torrents** is on.
+- **Single TV episodes**, unless **Include Single Episodes** is on.
+
+With linking off, a match must have exactly the release's original folder and file names and sizes. Moving a whole release folder is fine; renaming it or taking files out of it is not.
+
 ### Searching right away
 
 To search a release as soon as it finishes downloading, use the **API** interface's `/api/webhook` endpoint as described in _Triggering searches_. With **Cross-seed Folders** chosen, send the release's `path`; cross-seed no longer indexes qBittorrent's torrents, so an `infoHash` finds nothing. An explicit webhook `path` can be outside the chosen folders.

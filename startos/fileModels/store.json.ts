@@ -18,12 +18,12 @@ const searchSettingsShape = z.looseObject({
   delaySeconds: z.number().catch(30),
   duplicateCategories: z.boolean().catch(false),
   blockList: z.array(z.string()).catch([]),
-  maxDataDepth: z.number().catch(2),
+  maxDataDepth: z.number().catch(3),
 })
 
 export type SearchSettings = z.infer<typeof searchSettingsShape>
 
-/** Search defaults from cross-seed 6.13.9's config template. */
+/** Search defaults from cross-seed 6.13.9's config template, except Folder Depth 3 for category folders. */
 export const defaultSearchSettings = () => searchSettingsShape.parse({})
 
 const shape = z.looseObject({

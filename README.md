@@ -30,11 +30,11 @@
 
 The package runs upstream's unmodified image, pinned by tag and manifest-list digest, for x86_64 and aarch64. The primary daemon and the dependency auth shim use the image. They run in separate subcontainers, `cross-seed-sub` and `dependency-auth-sub`, as uid/gid `1000:1000` (the image's `node` user), except the `chown` oneshot:
 
-| Process           | Command                               | Purpose                                                           |
-| ----------------- | ------------------------------------- | ----------------------------------------------------------------- |
-| `chown` (oneshot) | `chown -R 1000:1000 /config`, as root | Gives the daemon ownership of its data directory before it starts |
-| `dependency-auth` | `node /assets/dependency-auth.mjs`    | The dependency auth shim on `127.0.0.1:8079`                      |
-| `primary`         | the image entrypoint with `daemon`    | `catatonit -- cross-seed daemon`, run as the container's init     |
+| Process           | Command                                      | Purpose                                                                 |
+| ----------------- | -------------------------------------------- | ----------------------------------------------------------------------- |
+| `chown` (oneshot) | `chown -R 1000:1000 /config`, as root        | Gives the daemon ownership of its data directory before it starts       |
+| `dependency-auth` | `node /assets/dependency-auth.mjs`           | The dependency auth shim on `127.0.0.1:8079`                            |
+| `primary`         | the image entrypoint with `daemon --verbose` | `catatonit -- cross-seed daemon --verbose`, run as the container's init |
 
 **Dependency auth shim.** The shim listens only on the package's loopback. It reads dependency keys from their read-only mounts on each request.
 
@@ -49,22 +49,31 @@ One volume of its own, every shared volume granted to cross-seed, and each depen
 | ------------------------ | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
 | `main`, subpath `config` | `/config`             | cross-seed's `config.js`, its SQLite database `cross-seed.db`, `torrent_cache/`, `logs/`, and `cross-seeds/` (unused while injecting) |
 | `main`, root             | not mounted           | `store.json`                                                                                                                          |
-| shared volumes           | `/mnt/volumes/<name>` | Mountable grants; read-only unless linking is enabled and the grant allows writes. Link folders go in `<name>/cross-seed` |
+| shared volumes           | `/mnt/volumes/<name>` | Mountable grants; read-only unless linking is enabled and the grant allows writes. Link folders go in `<name>/cross-seed`             |
 | `qbittorrent` `public`   | `/mnt/qbittorrent`    | Read-only; qBittorrent's Web API key, `api-key`                                                                                       |
 | `prowlarr` `public`      | `/mnt/prowlarr`       | Read-only; Prowlarr's API key, `api-key`                                                                                              |
 
 **The shared-volume mount point is a contract with qBittorrent.** qBittorrent mounts each of its own grants at the same `/mnt/volumes/<name>`, and cross-seed reads each torrent's save path from qBittorrent and opens the files there. Grants do not pass through a dependency, so cross-seed needs its own access to each volume. Unavailable volumes are not mounted or used for folder matching.
 
-**Search source.** With no Cross-seed Folders chosen, cross-seed searches qBittorrent's torrents (`useClientTorrents: true`). With folders chosen, it searches the releases it finds in those folders instead (`dataDirs`, `useClientTorrents: false`): cross-seed's own data-based matching, which reads files by name and size up to the Folder Depth in Search Settings (default 2) and expects one release per item. cross-seed uses only directories it can read on mounted grants. When none is left, cross-seed does not start and only the Cross-seed Folders check runs. While a selected volume is mounted, the check retries every 30 seconds when failing and every five minutes otherwise. Grant changes or a change to which folders are readable restart cross-seed without changing the stored selection.
+**Search source.** With no Cross-seed Folders chosen, cross-seed searches qBittorrent's torrents (`useClientTorrents: true`). With folders chosen, it searches the releases it finds in those folders instead (`dataDirs`, `useClientTorrents: false`): cross-seed's own data-based matching, which reads files by name and size up to the Folder Depth in Search Settings and expects one release per item. Folder Depth defaults to 3, not upstream's 2: a chosen volume usually holds category folders, so a release's files sit three levels down (`Movies/<release>/<file>`). cross-seed uses only directories it can read on mounted grants. When none is left, cross-seed does not start and only the Cross-seed Folders check runs. While a selected volume is mounted, the check retries every 30 seconds when failing and every five minutes otherwise. Grant changes or a change to which folders are readable restart cross-seed without changing the stored selection.
+
+**Skipped items.** Before searching, cross-seed 6.13.9 drops data items it judges unsuitable (`filterByContent` in `preFilter.ts`):
+
+- a directory named like a Radarr or Sonarr folder, `Title (Year)` with no resolution, source or group, that holds video; its video files are searched on their own when Folder Depth reaches them;
+- an item whose non-video share of the size exceeds Size Tolerance, unless Include Non-Video Torrents is on;
+- a single episode, unless Include Single Episodes is on;
+- anything deeper than Folder Depth below a chosen folder.
+
+Exact matching also needs the release's folder and file names and sizes as the torrent has them, so files taken out of their release folder only match a single-file torrent. cross-seed runs with `--verbose`, so the service logs give the reason for each skipped item and each rejected candidate.
 
 **Link folders.** Until Enable Linking turns linking on, cross-seed mounts shared volumes read-only even when it has a writable grant. It injects only exact matches at the original save paths (`matchMode: strict`). With linking on, cross-seed needs linkable sources for every search candidate: every qBittorrent save path, or every chosen folder, must be on a mounted read/write grant. Chosen folders and link folders must not overlap in either direction. When that holds, each writable mount contributes a `/mnt/volumes/<name>/cross-seed` link folder. cross-seed hardlinks matched files into `<linkDir>/<tracker>/` and injects using that save path. Those mounts must support hardlinks. Otherwise links stay off for the whole library. Without folders, the package re-checks the library at startup and every five minutes (every 30 seconds while the check fails) and restarts when the mode changes.
 
 ## File Models
 
-| File               | Format | Model               | Written by                                                  |
-| ------------------ | ------ | ------------------- | ----------------------------------------------------------- |
+| File               | Format | Model               | Written by                                               |
+| ------------------ | ------ | ------------------- | -------------------------------------------------------- |
 | `store.json`       | JSON   | `FileHelper.json`   | Init, configuration actions, the Prowlarr Indexers check |
-| `config/config.js` | JS     | `FileHelper.string` | Every start                                                 |
+| `config/config.js` | JS     | `FileHelper.string` | Every start                                              |
 
 | `store.json` key   | Set by                            | Meaning                                                                            |
 | ------------------ | --------------------------------- | ---------------------------------------------------------------------------------- |
@@ -72,22 +81,22 @@ One volume of its own, every shared volume granted to cross-seed, and each depen
 | `prowlarrIndexers` | Prowlarr Indexers check           | The enabled torrent indexers last read from Prowlarr, `{ id, name }`               |
 | `searchFolders`    | Cross-seed Folders                | `{ volumeId, subfolder }` per chosen folder; empty searches qBittorrent's torrents |
 | `linking`          | Enable / Disable Linking          | Whether cross-seed may link into writable shared volumes; off by default           |
-| `searchSettings`   | Search Settings                   | Scheduling, search and matching options                                           |
+| `searchSettings`   | Search Settings                   | Scheduling, search and matching options                                            |
 
 **The whole configuration is the package's.** `config.js` is one line, `module.exports = JSON.parse(process.env.CROSS_SEED_CONFIG)`, rewritten on every start. The environment variable is built in `main.ts` and points at the loopback shim with placeholder credentials. cross-seed never receives either dependency's API key. A hand edit to `config.js` is overwritten on the next start. What the package sets, beside upstream's defaults:
 
-| Option                                                                                                                                                                                                              | Value                                                                                                                 |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `torznab`                                                                                                                                                                                                           | `http://127.0.0.1:8079/<id>/api?apikey=startos` per stored indexer                                                    |
-| `torrentClients`                                                                                                                                                                                                    | the auth shim                                                                                                         |
-| `useClientTorrents`, `dataDirs`                                                                                                                                                                                     | `true` and none; with folders chosen, `false` and the chosen folders. `torrentDir` unset                              |
-| `action`                                                                                                                                                                                                            | `inject`; linked matches use the `cross-seed-link` category                                                           |
-| `linkDirs`                                                                                                                                                                                                          | one per writable mount while linking is enabled and possible; `linkType: hardlink`                                    |
-| `matchMode`, `seasonFromEpisodes`                                                                                                                                                                                   | `strict` and none without a link folder; with one, Search Settings' match mode and season-pack share                  |
-| `searchCadence`, `excludeRecentSearch`, `excludeOlder`, `rssCadence`, `includeSingleEpisodes`, `includeNonVideos`, `fuzzySizeThreshold`, `searchLimit`, `delay`, `maxDataDepth`, `duplicateCategories`, `blockList` | Search Settings; defaults are upstream's (1 day, 3 days, 14 days, 30 minutes, off, off, 2%, 400, 30 s, 2, off, empty) |
-| `host`, `port`                                                                                                                                                                                                      | unset (every IPv4 and IPv6 address), `2468`                                                                           |
-| `apiKey`                                                                                                                                                                                                            | `store.json` `apiKey`                                                                                                 |
-| `sonarr`, `radarr`, `notificationWebhookUrls`                                                                                                                                                                       | empty                                                                                                                 |
+| Option                                                                                                                                                                                                              | Value                                                                                                                                       |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `torznab`                                                                                                                                                                                                           | `http://127.0.0.1:8079/<id>/api?apikey=startos` per stored indexer                                                                          |
+| `torrentClients`                                                                                                                                                                                                    | the auth shim                                                                                                                               |
+| `useClientTorrents`, `dataDirs`                                                                                                                                                                                     | `true` and none; with folders chosen, `false` and the chosen folders. `torrentDir` unset                                                    |
+| `action`                                                                                                                                                                                                            | `inject`; linked matches use the `cross-seed-link` category                                                                                 |
+| `linkDirs`                                                                                                                                                                                                          | one per writable mount while linking is enabled and possible; `linkType: hardlink`                                                          |
+| `matchMode`, `seasonFromEpisodes`                                                                                                                                                                                   | `strict` and none without a link folder; with one, Search Settings' match mode and season-pack share                                        |
+| `searchCadence`, `excludeRecentSearch`, `excludeOlder`, `rssCadence`, `includeSingleEpisodes`, `includeNonVideos`, `fuzzySizeThreshold`, `searchLimit`, `delay`, `maxDataDepth`, `duplicateCategories`, `blockList` | Search Settings; defaults are upstream's (1 day, 3 days, 14 days, 30 minutes, off, off, 2%, 400, 30 s, off, empty), except `maxDataDepth` 3 |
+| `host`, `port`                                                                                                                                                                                                      | unset (every IPv4 and IPv6 address), `2468`                                                                                                 |
+| `apiKey`                                                                                                                                                                                                            | `store.json` `apiKey`                                                                                                                       |
+| `sonarr`, `radarr`, `notificationWebhookUrls`                                                                                                                                                                       | empty                                                                                                                                       |
 
 ## Dependencies
 
@@ -172,7 +181,8 @@ None. Nothing holds cross-seed on a prompt.
 4. Linking is off by default. With it on, a library spanning linkable and non-linkable storage still uses exact-only mode for everything; cross-seed does not mix linked and unlinked injection.
 5. Search Settings covers the search, matching and content options. Client, indexer, path and API options stay package-managed.
 6. When searching qBittorrent's torrents, cross-seed skips each torrent's own trackers. Cross-seed Folders can find torrents for files that are no longer in qBittorrent. With linking off, exact matches use the files' current location.
-7. Upstream 6.13.9 cannot inject matches into an empty qBittorrent library.
+7. Upstream 6.13.9 cannot inject matches into an empty qBittorrent library. The upstream fix (#1237) is on `master` only; a 6.x backport is requested in cross-seed/cross-seed#1288.
+8. The service logs are verbose: one line per candidate per search.
 
 ---
 
